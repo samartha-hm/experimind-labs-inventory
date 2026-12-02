@@ -1,4 +1,5 @@
 import { MASTER_PRODUCTION_ITEMS, ProductionItem } from './productionDataset';
+import { PRASTUTI_PROJECTS_DATA, PrastutiProjectKit, PrastutiKitItem } from './prastutiKitsData';
 
 export type ProjectCategory = 'STEM_CURRICULUM' | 'IOT_HARDWARE' | 'CUSTOM_INSTITUTIONAL' | 'R_AND_D_PROTOTYPE';
 export type ProjectStatus = 'PLANNING' | 'PROCURING' | 'IN_PREP' | 'ASSEMBLY_QC' | 'COMPLETED' | 'ARCHIVED';
@@ -224,6 +225,82 @@ export function buildDefaultStandardClasses(multiplier: number = 1): ProjectClas
     description: c.desc,
     items: []
   }));
+}
+
+/**
+ * Builds a ProjectClassWork from an official Prastuti Curriculum Kit
+ */
+export function buildPrastutiGradeClass(kitIdOrGrade: string, multiplier: number = 1): ProjectClassWork {
+  const kit = PRASTUTI_PROJECTS_DATA.find(k => k.id === kitIdOrGrade || k.sku === kitIdOrGrade || k.grade === kitIdOrGrade) || PRASTUTI_PROJECTS_DATA[0];
+  const classId = `cls-${kit.id}-${Date.now().toString(36)}`;
+  return {
+    id: classId,
+    name: `${kit.name}`,
+    batchMultiplier: multiplier,
+    description: `${kit.badge} · ${kit.experimentsCount} Experiments · ${kit.totalComponentsCount} Components`,
+    items: kit.items.map(item => {
+      let sourcingChannel: WorkItemSourcingChannel = 'IN_STOCK';
+      if (item.channel === 'laser_cutting' || item.laserCutting) sourcingChannel = 'LASER_CUT';
+      else if (item.channel === 'lab_prepare' || item.prepare) sourcingChannel = 'CHEMICAL_PREP';
+      else if (item.channel === 'local_buy') sourcingChannel = 'BUY_LOCAL';
+      else if (item.channel === 'vendor_po' || item.toOrder) sourcingChannel = 'ORDER_ONLINE';
+      else if (item.inStock) sourcingChannel = 'IN_STOCK';
+
+      let category: WorkItemCategory = 'ACTIVITY_KIT';
+      if (item.category === 'Chemicals & Reagents') category = 'CHEMICAL_REAGENT';
+      else if (item.category === 'Fabricated & Laser Chassis') category = 'FABRICATION_LASER_3D';
+      else if (item.category === 'Optical & Physics Apparatus') category = 'WORKING_MODEL';
+      else if (item.category === 'Electronics & Measurement') category = 'WORKING_MODEL';
+      else if (item.category === 'Lab Glassware & Consumables') category = 'HARDWARE_SUPPLIES';
+
+      return {
+        id: `ITM-${classId}-${item.id}`,
+        classId,
+        name: item.materialName,
+        category,
+        specification: item.specification || `${item.category} (SKU: ${item.sku})`,
+        quantityPerBatchUnit: item.qtyPerKit,
+        totalQuantity: Math.max(1, Math.round(item.qtyPerKit * multiplier)),
+        unit: item.unit || 'pcs',
+        sourcingChannel,
+        status: item.inStock ? 'READY' : 'PENDING',
+        unitCost: item.unitCost,
+        imageUrl: item.imageUrl,
+        sourceChapter: item.activityName,
+        leadAssignee: item.prepare ? 'Priya Sharma (Chemical QA)' : item.laserCutting ? 'Ravi Kumar (Lead Tech)' : 'Operations Team'
+      };
+    })
+  };
+}
+
+/**
+ * Builds a ProjectClassWork for shared Common Laboratory Crate
+ */
+export function buildCommonCrateClass(multiplier: number = 1): ProjectClassWork {
+  const commonItems = MASTER_PRODUCTION_ITEMS.filter(i => i.grade === 'Common Crate' || i.crateLevel === 'COMMON_CRATE');
+  const classId = `cls-common-${Date.now().toString(36)}`;
+  return {
+    id: classId,
+    name: 'Common Laboratory Crate',
+    batchMultiplier: multiplier,
+    description: 'Shared Glassware, Vernier Calipers, Spring Balances & Universal Demonstration Tools',
+    items: commonItems.map(i => mapProductionItemToWorkItem(i, classId, multiplier))
+  };
+}
+
+/**
+ * Builds a ProjectClassWork for Universal Laboratory Crate
+ */
+export function buildUniversalCrateClass(multiplier: number = 1): ProjectClassWork {
+  const univItems = MASTER_PRODUCTION_ITEMS.filter(i => i.crateLevel === 'UNIVERSAL_CRATE');
+  const classId = `cls-univ-${Date.now().toString(36)}`;
+  return {
+    id: classId,
+    name: 'Universal Demonstration Crate',
+    batchMultiplier: multiplier,
+    description: 'Facility-wide heavy apparatus, digital microscope, hotplates & universal chemical buffer reserve',
+    items: (univItems.length > 0 ? univItems : MASTER_PRODUCTION_ITEMS.slice(0, 15)).map(i => mapProductionItemToWorkItem(i, classId, multiplier))
+  };
 }
 
 export const INITIAL_PROJECTS: Project[] = [

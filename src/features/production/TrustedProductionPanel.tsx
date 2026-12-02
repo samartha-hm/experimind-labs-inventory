@@ -10,8 +10,8 @@ interface WorkOrder {
   outputs:FinishedOutput[];
 }
 interface Pending {path:string;key:string;input:Record<string,string>}
-const control="min-h-11 rounded-xl border border-slate-300 bg-transparent p-3";
-const button=`${control} disabled:opacity-40`;
+const control="min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const button=`${control} bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-4 py-3 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition cursor-pointer`;
 const endpoint="/api/v1/production-planning";
 
 /** Kept separate from legacy controls, whose schema-wide execution gate remains closed. */
@@ -59,7 +59,7 @@ export default function TrustedProductionPanel({projectId}:{projectId?:string}) 
         ...(kind==="issue"?{material:input!.id,reason}:{})}};
     void submit(operation);
   }
-  return <section aria-label="Authorized production" className="space-y-4 rounded-2xl border border-slate-300 p-4">
+  return <section aria-label="Authorized production" className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-4 text-slate-900 dark:text-slate-100 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-semibold">Authorized production</h3>
       <button className={button} disabled={busy} onClick={()=>{setError("");setBusy(true);void refresh().then(()=>setReconciled(true)).catch(e=>setError(e instanceof Error?e.message:"Refresh failed")).finally(()=>setBusy(false));}}>Refresh evidence</button></div>
     <p className="text-sm text-slate-500">Issue verified material or record output against an existing approved work order. Output stays in pending-QC custody until allocated and inspected through the trusted packing workflow. Dispatch requires accepted assemblies.</p>

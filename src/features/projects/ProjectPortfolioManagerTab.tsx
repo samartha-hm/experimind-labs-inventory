@@ -61,8 +61,12 @@ import {
   WorkItemCategory,
   WorkItemSourcingChannel,
   WorkItemStatus,
-  ProjectExpense
+  ProjectExpense,
+  buildPrastutiGradeClass,
+  buildCommonCrateClass,
+  buildUniversalCrateClass
 } from '../../data/projectsDataset';
+import { PRASTUTI_PROJECTS_DATA } from '../../data/prastutiKitsData';
 import {
   ProjectManagementService,
   ProjectFinancials,
@@ -126,6 +130,9 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
   const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] = useState<boolean>(false);
   const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState<boolean>(false);
   const [isAddClassModalOpen, setIsAddClassModalOpen] = useState<boolean>(false);
+  const [isAddPrastutiModalOpen, setIsAddPrastutiModalOpen] = useState<boolean>(false);
+  const [selectedPrastutiKitId, setSelectedPrastutiKitId] = useState<string>('prastuti-grade-8');
+  const [prastutiMultiplier, setPrastutiMultiplier] = useState<number>(10);
   const [isAddEditItemModalOpen, setIsAddEditItemModalOpen] = useState<boolean>(false);
   const [isProjectDispatchModalOpen, setIsProjectDispatchModalOpen] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<ProjectWorkItem | null>(null);
@@ -178,7 +185,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
   // New Project Form State
   const [productLine, setProductLine] = useState<ProductLine | "">("");
   const [assembly, setAssembly] = useState("");
-  const [templateType, setTemplateType] = useState<'CURRICULUM' | 'STANDARD_LAB' | 'BLANK'>('CURRICULUM');
+  const [templateType, setTemplateType] = useState<'CURRICULUM' | 'PRASTUTI_G8' | 'PRASTUTI_G9' | 'PRASTUTI_G10' | 'STANDARD_LAB' | 'BLANK'>('CURRICULUM');
   const [projectFormCode, setProjectFormCode] = useState<string>('');
   const [projectFormName, setProjectFormName] = useState<string>('');
   const [projectFormClient, setProjectFormClient] = useState<string>('');
@@ -498,13 +505,22 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
     }
 
     let classes;
+    const mult = Math.max(1, Number(projectFormBatchMultiplier) || 1);
     if (productLine) {
       try {
         const result = await portfolioFetch("/bom/tree/" + encodeURIComponent(assembly));
-        classes = catalogClasses(result.data.tree, Math.max(1, Number(projectFormBatchMultiplier) || 1));
+        classes = catalogClasses(result.data.tree, mult);
       } catch (e) {
         showToast("error", "Catalog BOM unavailable", e instanceof Error ? e.message : "Choose an assembly");
         return;
+      }
+    } else {
+      if (templateType === 'PRASTUTI_G8') {
+        classes = [buildPrastutiGradeClass('prastuti-grade-8', mult)];
+      } else if (templateType === 'PRASTUTI_G9') {
+        classes = [buildPrastutiGradeClass('prastuti-grade-9', mult)];
+      } else if (templateType === 'PRASTUTI_G10') {
+        classes = [buildPrastutiGradeClass('prastuti-grade-10', mult)];
       }
     }
     const created = ProjectManagementService.createProject(
@@ -781,6 +797,52 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
     setNewClassName('');
     setNewClassDesc('');
     showToast(`Added ${newClassName} to project!`, 'success');
+  };
+
+  // Add Prastuti Kit to Project
+  const handleAddPrastutiKitSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject) return;
+
+    let newClass: ProjectClassWork;
+    if (selectedPrastutiKitId === 'common-crate') {
+      newClass = buildCommonCrateClass(prastutiMultiplier);
+    } else if (selectedPrastutiKitId === 'universal-crate') {
+      newClass = buildUniversalCrateClass(prastutiMultiplier);
+    } else {
+      newClass = buildPrastutiGradeClass(selectedPrastutiKitId, prastutiMultiplier);
+    }
+
+    const added = ProjectManagementService.addClassToProject(selectedProject.id, newClass);
+    if (added) {
+      addAction({
+        id: `add_prastuti_kit_${added.id}`,
+        name: `Add Prastuti Kit "${added.name}" to ${selectedProject.name}`,
+        category: 'general',
+        undo: () => {
+          ProjectManagementService.removeClassFromProject(selectedProject.id, added.id);
+          refreshProjectsList(selectedProject.id);
+        },
+        redo: () => {
+          ProjectManagementService.addClassToProject(selectedProject.id, added);
+          refreshProjectsList(selectedProject.id);
+        }
+      });
+
+      logTransaction({
+        id: `tx_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        type: 'CLASS_ADDED',
+        description: `Instantiated Prastuti Kit "${added.name}" (${prastutiMultiplier}x batch, ${added.items.length} deliverables) to project ${selectedProject.name}`,
+        items: []
+      }).catch(() => {});
+
+      setActiveClassId(added.id);
+    }
+
+    refreshProjectsList(selectedProject.id);
+    setIsAddPrastutiModalOpen(false);
+    showToast(`Instantiated ${newClass.name} with ${newClass.items.length} deliverables into project!`, 'success');
   };
 
   // Delete Class
@@ -1206,58 +1268,45 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
   };
 
   return (
-    <div className="space-y-8 pb-20 text-slate-200">
-      <LabLoans inventory={inventory} role={user?.role} />
+    <div className="space-y-8 pb-20 text-slate-800 dark:text-slate-100">
       {/* ===== 1. Executive Operations Header & KPI Ribbon ===== */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl relative overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 rounded-full text-indigo-400 text-xs font-semibold">
-              <Briefcase className="w-3.5 h-3.5" /> Multi-Project Operations & Class-Wise Deliverables Cockpit
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 px-3 py-1 rounded-full text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
+              <Briefcase className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> School Deployment & Demand Engine
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Project Portfolio & Class Production Manager
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+              School Projects Portfolio
             </h1>
-            <p className="text-sm text-slate-400 max-w-3xl">
-              100% customizable planning, visual thumbnail previews, and class-wise tracking. Monitor activity pouches, demonstration models, wall charts, laser-cut parts, chemicals, and hardware supplies with full Undo/Redo support.
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-3xl">
+              Demand-definition and multi-school fulfillment engine: class deliverables, automated material calculation, batch scaling, and readiness tracking.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* ⚡ Dispatch & Kitting Cockpit */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => setIsProjectDispatchModalOpen(true)}
-              className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-xs transition-all cursor-pointer"
               title="Generate Laser Cutting, Lab Prep, Vendor POs, or Full Dispatch checklist for this project"
             >
-              <Zap className="w-4 h-4 text-emerald-200" /> Dispatch & Kitting Hub
+              <Zap className="w-4 h-4" /> Dispatch & Kitting Hub
             </button>
 
-            {/* 📥 Standard 6-Column Template Download */}
             <button
               onClick={() => {
                 downloadStandardPrastutiTemplateXlsx();
                 showToast('success', 'Template Downloaded', 'Downloaded Standard 6-Column Prastuti Excel Template (8th, 9th, 10th)!');
               }}
-              className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 px-3.5 py-2.5 rounded-xl font-semibold text-xs shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 rounded-xl font-semibold text-xs transition-all cursor-pointer"
               title="Download standardized Excel curriculum template for 8th, 9th, and 10th grades"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400" /> Standard Template (.xlsx)
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Standard Template (.xlsx)
             </button>
 
-            {/* Import is available inside the dispatch workspace, next to the generated work orders. */}
-            <button
-              onClick={() => setIsProjectDispatchModalOpen(true)}
-              className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 px-3.5 py-2.5 rounded-xl font-semibold text-xs shadow-sm transition-all cursor-pointer"
-              title="Open dispatch workspace for import, purchase, preparation, and delivery work orders"
-            >
-              <Zap className="w-4 h-4 text-cyan-400" /> Dispatch workspace
-            </button>
-
-            {/* + New Project */}
             <button
               onClick={() => setIsCreateProjectModalOpen(true)}
-              className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-indigo-500/25 transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" /> + New Project
             </button>
@@ -1265,30 +1314,30 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
         </div>
 
         {/* Global KPI Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800/80">
-          <div className="bg-slate-950/60 rounded-2xl p-4 border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Projects</div>
-            <div className="text-2xl font-black text-white mt-1 font-mono">{portfolioSummary.totalProjects}</div>
-            <div className="text-[10px] text-indigo-400 mt-1">{portfolioSummary.activeProjectsCount} Active in Flight</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-200/80 dark:border-slate-800/80">
+          <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Projects</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1 font-mono">{portfolioSummary.totalProjects}</div>
+            <div className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-1 font-medium">{portfolioSummary.activeProjectsCount} Active in Flight</div>
           </div>
-          <div className="bg-slate-950/60 rounded-2xl p-4 border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Selected Project Progress</div>
-            <div className="text-2xl font-black text-emerald-400 mt-1 font-mono">{projectStats.percent}%</div>
-            <div className="text-[10px] text-slate-400 mt-1">{projectStats.completedItems} / {projectStats.totalItems} Items Ready</div>
+          <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Selected Project Progress</div>
+            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono">{projectStats.percent}%</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{projectStats.completedItems} / {projectStats.totalItems} Items Ready</div>
           </div>
-          <div className="bg-slate-950/60 rounded-2xl p-4 border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Approved Budget (Optional)</div>
-            <div className="text-2xl font-black text-slate-200 mt-1 font-mono">
+          <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Approved Budget</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-slate-200 mt-1 font-mono">
               {portfolioSummary.totalBudgetINR > 0 ? `₹${portfolioSummary.totalBudgetINR.toLocaleString('en-IN')}` : '—'}
             </div>
-            <div className="text-[10px] text-slate-400 mt-1">Total Portfolio Allocation</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Total Portfolio Allocation</div>
           </div>
-          <div className="bg-slate-950/60 rounded-2xl p-4 border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Portfolio Spend</div>
-            <div className="text-2xl font-black text-cyan-400 mt-1 font-mono">
+          <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Spend</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1 font-mono">
               ₹{portfolioSummary.totalExpensesINR.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-slate-400 mt-1">Logged Physical Costs</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Logged Physical Costs</div>
           </div>
         </div>
       </div>
@@ -1297,10 +1346,10 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Briefcase className="w-5 h-5 text-indigo-400" /> Active Project Roster
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Briefcase className="w-5 h-5 text-indigo-600 dark:text-indigo-400" /> Active Project Roster
             </h2>
-            <span className="text-xs font-mono bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full border border-slate-700">
+            <span className="text-xs font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
               {filteredProjects.length} Projects
             </span>
           </div>
@@ -1314,13 +1363,13 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search projects..."
-                className="bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
             <select
               value={selectedCategory}
               onChange={e => setSelectedCategory(e.target.value as any)}
-              className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               <option value="ALL">All Categories</option>
               <option value="STEM_CURRICULUM">STEM Curriculum</option>
@@ -1331,7 +1380,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
             <select
               value={selectedStatus}
               onChange={e => setSelectedStatus(e.target.value as any)}
-              className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               <option value="ALL">All Statuses</option>
               <option value="PLANNING">Planning</option>
@@ -1360,49 +1409,49 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                 onClick={() => setSelectedProjectId(p.id)}
                 className={`p-5 rounded-2xl border transition-all space-y-3 relative overflow-hidden cursor-pointer ${
                   isSelected
-                    ? 'bg-gradient-to-br from-slate-900 via-indigo-950/50 to-slate-900 border-indigo-500 shadow-xl shadow-indigo-500/10 scale-[1.01]'
-                    : 'bg-slate-900/70 border-slate-800 hover:border-slate-700 hover:bg-slate-800/40'
+                    ? 'bg-indigo-50/50 dark:bg-indigo-950/40 border-indigo-500 dark:border-indigo-500 shadow-md ring-1 ring-indigo-500/30'
+                    : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
+                      <span className="font-mono text-[10px] font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-500/20">
                         {p.code}
                       </span>
                       {getCategoryBadge(p.category)}
                     </div>
-                    <h3 className="font-bold text-white text-sm mt-1.5 line-clamp-1">{p.name}</h3>
-                    <div className="text-[11px] text-slate-400 line-clamp-1">Client: {p.clientName}</div>
+                    <h3 className="font-bold text-slate-900 dark:text-white text-sm mt-1.5 line-clamp-1">{p.name}</h3>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">Client: {p.clientName}</div>
                   </div>
                   {getStatusBadge(p.status)}
                 </div>
 
-                <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">{p.description || 'No description provided.'}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">{p.description || 'No description provided.'}</p>
 
                 {/* Meta details */}
-                <div className="grid grid-cols-2 gap-2 bg-slate-950/80 p-2.5 rounded-xl border border-slate-800 text-xs">
+                <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-950/80 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 text-xs">
                   <div>
-                    <div className="text-[10px] text-slate-500 uppercase">Classes / Batch</div>
-                    <div className="font-bold text-slate-200 font-mono text-[11px]">
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">Classes / Batch</div>
+                    <div className="font-bold text-slate-800 dark:text-slate-200 font-mono text-[11px]">
                       {p.classes?.length || 0} Classes ({p.defaultBatchMultiplier || 1}x Batch)
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500 uppercase">Target Delivery</div>
-                    <div className="font-bold text-amber-300 font-mono text-[11px]">
-                      📅 {p.targetDeliveryDate}
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">Target Delivery</div>
+                    <div className="font-bold text-amber-700 dark:text-amber-300 font-mono text-[11px]">
+                      {p.targetDeliveryDate}
                     </div>
                   </div>
                 </div>
 
                 {/* Progress bar */}
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-slate-400">
+                  <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400">
                     <span>Readiness: {readyDeliverables}/{totalClassDeliverables} items</span>
-                    <span className="font-bold text-emerald-400">{progressPct}%</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">{progressPct}%</span>
                   </div>
-                  <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden border border-slate-800">
+                  <div className="w-full bg-slate-100 dark:bg-slate-950 h-1.5 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800">
                     <div
                       className="h-full rounded-full transition-all bg-emerald-500"
                       style={{ width: `${progressPct}%` }}
@@ -1411,10 +1460,10 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                 </div>
 
                 {/* Footer with Lead & Actions */}
-                <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800/60">
                   <div>
-                    Lead: <strong className="text-slate-200">{p.leadUserName}</strong>
-                    {p.assignedBy && <span className="text-slate-500 text-[10px]"> (by {p.assignedBy})</span>}
+                    Lead: <strong className="text-slate-800 dark:text-slate-200">{p.leadUserName}</strong>
+                    {p.assignedBy && <span className="text-slate-400 text-[10px]"> (by {p.assignedBy})</span>}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -1422,7 +1471,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                         e.stopPropagation();
                         handleSelectProjectAndScroll(p.id);
                       }}
-                      className="text-indigo-400 font-bold flex items-center gap-0.5 hover:text-indigo-300 cursor-pointer"
+                      className="text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-0.5 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
                     >
                       View Details <ChevronRight className="w-3.5 h-3.5" />
                     </button>
@@ -1432,7 +1481,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                         handleDeleteProject(p.id, p.name);
                       }}
                       title="Delete Project"
-                      className="text-slate-500 hover:text-rose-400 p-1 rounded transition-colors cursor-pointer"
+                      className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1446,47 +1495,47 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
 
       {/* ===== 3. Focused Project Workspace & Integrated Multi-Workstation Cockpit ===== */}
       {selectedProject && (
-        <div ref={workspaceRef} className="bg-slate-900/90 rounded-3xl border border-slate-800 p-6 space-y-6 shadow-2xl">
+        <div ref={workspaceRef} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 space-y-6 shadow-xs">
           {/* Project Header Banner with Batch Multiplier Controls */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 border-b border-slate-800 pb-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 border-b border-slate-200/80 dark:border-slate-800 pb-5">
             <div className="space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-xs font-bold text-indigo-400 bg-indigo-500/10 px-2.5 py-0.5 rounded border border-indigo-500/20">
+                <span className="font-mono text-xs font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-2.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-500/20">
                   {selectedProject.code}
                 </span>
                 {getCategoryBadge(selectedProject.category)}
                 {getStatusBadge(selectedProject.status)}
-                <span className="bg-slate-800 text-slate-300 text-[10px] font-mono px-2 py-0.5 rounded-full border border-slate-700">
+                <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
                   {selectedProject.classes?.length || 0} Classes Defined
                 </span>
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-black text-white">{selectedProject.name}</h2>
-              <div className="text-xs text-slate-400 flex flex-wrap items-center gap-2">
-                <span>Client: <strong className="text-slate-200">{selectedProject.clientName}</strong></span>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{selectedProject.name}</h2>
+              <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                <span>Client: <strong className="text-slate-800 dark:text-slate-200">{selectedProject.clientName}</strong></span>
                 <span>•</span>
-                <span>Lead: <strong className="text-indigo-300">{selectedProject.leadUserName}</strong></span>
+                <span>Lead: <strong className="text-indigo-600 dark:text-indigo-300">{selectedProject.leadUserName}</strong></span>
                 {selectedProject.assignedBy && (
                   <>
                     <span>•</span>
-                    <span>Assigned By: <strong className="text-slate-300">{selectedProject.assignedBy}</strong></span>
+                    <span>Assigned By: <strong className="text-slate-700 dark:text-slate-300">{selectedProject.assignedBy}</strong></span>
                   </>
                 )}
                 <span>•</span>
-                <span>Target Delivery: <strong className="text-amber-300 font-mono">📅 {selectedProject.targetDeliveryDate}</strong></span>
+                <span>Target Delivery: <strong className="text-amber-700 dark:text-amber-300 font-mono">{selectedProject.targetDeliveryDate}</strong></span>
               </div>
             </div>
 
             {/* Interactive Project-Level Batch Multiplier Station & Quick Actions */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
               {/* Project Multiplier Box */}
-              <div className="bg-slate-950/90 border border-indigo-500/40 rounded-2xl p-2.5 flex flex-wrap items-center gap-2.5 shadow-lg">
+              <div className="bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-indigo-500/40 rounded-2xl p-2.5 flex flex-wrap items-center gap-2.5 shadow-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-300">Project Batch:</span>
-                  <div className="flex items-center bg-slate-900 border border-slate-700 rounded-xl overflow-hidden">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Project Batch:</span>
+                  <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
                     <button
                       onClick={() => handleProjectMultiplierChange((selectedProject.defaultBatchMultiplier || 1) - 1)}
-                      className="px-2 py-0.5 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors font-bold cursor-pointer"
+                      className="px-2 py-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold cursor-pointer"
                       title="Decrease project default batch multiplier"
                     >
                       <Minus className="w-3 h-3" />
@@ -1496,17 +1545,17 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                       min="1"
                       value={selectedProject.defaultBatchMultiplier || 1}
                       onChange={e => handleProjectMultiplierChange(Number(e.target.value))}
-                      className="w-10 bg-transparent text-xs font-mono font-black text-indigo-400 focus:outline-none text-center"
+                      className="w-10 bg-transparent text-xs font-mono font-black text-indigo-600 dark:text-indigo-400 focus:outline-none text-center"
                     />
                     <button
                       onClick={() => handleProjectMultiplierChange((selectedProject.defaultBatchMultiplier || 1) + 1)}
-                      className="px-2 py-0.5 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors font-bold cursor-pointer"
+                      className="px-2 py-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold cursor-pointer"
                       title="Increase project default batch multiplier"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
                   </div>
-                  <span className="text-[11px] font-mono text-indigo-300 font-bold">sets</span>
+                  <span className="text-[11px] font-mono text-indigo-600 dark:text-indigo-300 font-bold">sets</span>
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -1516,8 +1565,8 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                       onClick={() => handleProjectMultiplierChange(mult)}
                       className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold transition-all cursor-pointer ${
                         (selectedProject.defaultBatchMultiplier || 1) === mult
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                          : 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-800'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-800'
                       }`}
                     >
                       {mult}x
@@ -1527,10 +1576,10 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
 
                 <button
                   onClick={() => handleProjectMultiplierChange(selectedProject.defaultBatchMultiplier || 1, true)}
-                  className="inline-flex items-center gap-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-500/20 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/40 px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer"
                   title="Sync this multiplier to all class tabs"
                 >
-                  ⚡ Apply to All Classes
+                  Apply to All Classes
                 </button>
               </div>
 
@@ -1538,22 +1587,22 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => setIsProjectDispatchModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                   title="Export Executive Team Procurement & Production Readiness Dispatch Sheet (Excel / PDF / WhatsApp)"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" /> Team Dispatch Sheet
                 </button>
                 <button
                   onClick={handleOpenEditProject}
-                  className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
                 >
-                  <Edit2 className="w-3.5 h-3.5 text-indigo-400" /> Edit Metadata
+                  <Edit2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> Edit Metadata
                 </button>
                 <button
                   onClick={handleExportCSV}
-                  className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5 text-slate-400" /> Export CSV
+                  <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" /> Export CSV
                 </button>
               </div>
             </div>
@@ -1577,33 +1626,48 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
           />
 
           {readinessSummary && (
-            <section className="rounded-2xl border border-indigo-500/20 bg-indigo-950/20 p-4 space-y-3" aria-label="Project readiness monitor">
+            <section className="rounded-2xl border border-indigo-200/80 dark:border-indigo-500/20 bg-indigo-50/30 dark:bg-indigo-950/20 p-4 space-y-3" aria-label="Project readiness monitor">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-white">Preparation monitor</h3>
-                  <p className="text-xs text-slate-400">One view of what is ready and what the team should do next.</p>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Preparation monitor</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">One view of what is ready and what the team should do next.</p>
                 </div>
-                <span className="text-lg font-black text-emerald-400 tabular-nums">{readinessSummary.readinessPercent}% ready</span>
+                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{readinessSummary.readinessPercent}% ready</span>
               </div>
-              {selectedProject.productLine && <fieldset key={selectedProject.id} className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
-                <legend className="px-2 text-sm font-bold text-white"><span className="sr-only">{selectedProject.productLine} readiness evidence</span><span aria-hidden="true">Product Readiness Checklist</span></legend>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="rounded-full bg-indigo-950 px-2.5 py-1 font-semibold text-indigo-200">{selectedProject.productLine}</span>
-                  <span className="text-slate-300">{portfolioChecks[selectedProject.productLine].filter(check => selectedProject.readinessEvidence?.[check]?.trim()).length} / {portfolioChecks[selectedProject.productLine].length} verified</span>
+              {selectedProject.productLine && <div key={selectedProject.id} role="region" aria-label="Product readiness evidence checklist" className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">Product Readiness Checklist</span>
+                    <span className="rounded-full bg-indigo-950 px-2.5 py-1 text-xs font-semibold text-indigo-200">{selectedProject.productLine}</span>
+                  </div>
+                  <span className="text-xs text-slate-300 font-medium">
+                    {portfolioChecks[selectedProject.productLine].filter(check => selectedProject.readinessEvidence?.[check]?.trim()).length} / {portfolioChecks[selectedProject.productLine].length} Checks Verified
+                  </span>
                 </div>
-                {portfolioChecks[selectedProject.productLine].map(check => {
-                  const verified = Boolean(selectedProject.readinessEvidence?.[check]?.trim());
-                  const Icon = verified ? CheckCircle2 : CircleDashed;
-                  return <label key={check} className="block text-xs font-semibold text-slate-300">
-                    <span className="flex items-center gap-2"><Icon aria-label={verified ? "Verified" : "Pending"} className={"h-4 w-4 " + (verified ? "text-emerald-400" : "text-amber-400")} />{check}</span>
-                    <input aria-label={check} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-400" defaultValue={selectedProject.readinessEvidence?.[check] || ""}
-                      placeholder="Record verification" onBlur={e => {
-                        ProjectManagementService.updateProject(selectedProject.id, {readinessEvidence: {...selectedProject.readinessEvidence, [check]: e.target.value.trim()}});
-                        refreshProjectsList(selectedProject.id);
-                      }} />
-                  </label>;
-                })}
-              </fieldset>}
+                <div className="space-y-2.5">
+                  {portfolioChecks[selectedProject.productLine].map(check => {
+                    const verified = Boolean(selectedProject.readinessEvidence?.[check]?.trim());
+                    const Icon = verified ? CheckCircle2 : CircleDashed;
+                    return <div key={check} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-950/40 p-2 border border-slate-800/60">
+                      <label htmlFor={`check-${check}`} className="flex items-center gap-2 text-xs font-semibold text-slate-300 sm:max-w-xs cursor-pointer">
+                        <Icon aria-label={verified ? "Verified" : "Pending"} className={"h-4 w-4 shrink-0 " + (verified ? "text-emerald-400" : "text-amber-400")} />
+                        <span>{check}</span>
+                      </label>
+                      <input
+                        id={`check-${check}`}
+                        aria-label={check}
+                        className="w-full sm:w-64 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none transition"
+                        defaultValue={selectedProject.readinessEvidence?.[check] || ""}
+                        placeholder="Record verification"
+                        onBlur={e => {
+                          ProjectManagementService.updateProject(selectedProject.id, {readinessEvidence: {...selectedProject.readinessEvidence, [check]: e.target.value.trim()}});
+                          refreshProjectsList(selectedProject.id);
+                        }}
+                      />
+                    </div>;
+                  })}
+                </div>
+              </div>}
               <div className="h-2 rounded-full bg-slate-950 overflow-hidden">
                 <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${readinessSummary.readinessPercent}%` }} />
               </div>
@@ -1678,60 +1742,60 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
           )}
 
           {/* ===== Integrated Navigation Sub-Tabs Bar ===== */}
-          <div className="flex items-center gap-2 border-b border-slate-800 pb-3 overflow-x-auto">
+          <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3 overflow-x-auto">
             <button
               onClick={() => setActiveProjectSubView('deliverables')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 activeProjectSubView === 'deliverables'
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                  : 'bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700/50'
               }`}
             >
-              <Layers className="w-4 h-4" /> 📋 Class Deliverables & Planning
+              <Layers className="w-4 h-4" /> Requirements & Deliverables
             </button>
 
             <button
               onClick={() => setActiveProjectSubView('production_matrix')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 activeProjectSubView === 'production_matrix'
-                  ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/25'
-                  : 'bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700/50'
               }`}
             >
-              <Factory className="w-4 h-4" /> 🏭 Production & Sourcing Matrix
+              <Factory className="w-4 h-4" /> Preparation & Sourcing Queue
             </button>
 
             <button
               onClick={() => setActiveProjectSubView('stickers')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 activeProjectSubView === 'stickers'
-                  ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/25'
-                  : 'bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700/50'
               }`}
             >
-              <QrCode className="w-4 h-4" /> 🏷️ Sticker & Labeling Hub (3-Tier)
+              <QrCode className="w-4 h-4" /> Kit Packing & QR Labels (3-Tier)
             </button>
 
             <button
               onClick={() => setActiveProjectSubView('financials')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 activeProjectSubView === 'financials'
-                  ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/25'
-                  : 'bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700/50'
               }`}
             >
-              <Coins className="w-4 h-4" /> 💰 P&L Financials & Conflicts
+              <Coins className="w-4 h-4" /> Financials & Margins
             </button>
 
             <button
               onClick={() => setActiveProjectSubView('audit')}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 activeProjectSubView === 'audit'
-                  ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/25'
-                  : 'bg-slate-800/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-700/50'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700/50'
               }`}
             >
-              <FileCheck className="w-4 h-4" /> 📜 21 CFR / ISO Audit Trail
+              <FileCheck className="w-4 h-4" /> Audit & Sign-off Log
             </button>
           </div>
 
@@ -1739,7 +1803,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
           {activeProjectSubView === 'deliverables' && (
             <div className="space-y-5">
               {/* Class Navigation Tabs & Class Multiplier Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800/80 pb-3">
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
                   {(selectedProject.classes || []).map(c => {
                     const isActive = c.id === activeClassId;
@@ -1752,13 +1816,13 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                         onClick={() => setActiveClassId(c.id)}
                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                           isActive
-                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                            : 'bg-slate-800/80 text-slate-400 hover:bg-slate-800 hover:text-white border border-slate-700/50'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/50'
                         }`}
                       >
                         <span>{c.name}</span>
                         <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                          isActive ? 'bg-indigo-900 text-indigo-200' : 'bg-slate-900 text-slate-400'
+                          isActive ? 'bg-indigo-800 text-white' : 'bg-slate-200 dark:bg-slate-900 text-slate-600 dark:text-slate-400'
                         }`}>
                           {readyCount}/{totalCount}
                         </span>
@@ -1767,10 +1831,17 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                   })}
 
                   <button
-                    onClick={() => setIsAddClassModalOpen(true)}
-                    className="flex items-center gap-1 bg-slate-800/40 hover:bg-slate-800 text-indigo-400 border border-dashed border-indigo-500/40 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                    onClick={() => setIsAddPrastutiModalOpen(true)}
+                    className="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Class
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> Add Prastuti Kit
+                  </button>
+
+                  <button
+                    onClick={() => setIsAddClassModalOpen(true)}
+                    className="flex items-center gap-1 bg-slate-800/40 hover:bg-slate-800 text-slate-300 hover:text-white border border-dashed border-slate-700 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Custom Class
                   </button>
                 </div>
 
@@ -1902,16 +1973,16 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                         value={itemSearchQuery}
                         onChange={e => setItemSearchQuery(e.target.value)}
                         placeholder="Filter items..."
-                        className="bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-1 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-7 pr-3 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       />
                     </div>
                   </div>
 
                   {/* Work Items Table */}
-                  <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden">
+                  <div className="bg-white dark:bg-slate-950 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-900/90 text-slate-400 font-bold border-b border-slate-800 uppercase text-[10px] tracking-wider">
+                        <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200/80 dark:border-slate-800 uppercase text-[10px] tracking-wider">
                           <tr>
                             <th className="py-3 px-3 w-12 text-center">Preview</th>
                             <th className="py-3 px-4">Deliverable / Material</th>
@@ -1924,20 +1995,20 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                             <th className="py-3 px-4 text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/60">
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                           {filteredClassItems.length > 0 ? (
                             filteredClassItems.map(item => {
                               const thumbUrl = getItemThumbnailUrl(item);
 
                               return (
-                                <tr key={item.id} className="hover:bg-slate-900/50 transition-colors">
+                                <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-900/50 transition-colors">
                                   {/* Thumbnail Image Column */}
                                   <td className="py-2.5 px-3 text-center">
                                     <button
                                       type="button"
                                       onClick={() => setPreviewImageItem(item)}
                                       title="Click to view full preview"
-                                      className="relative w-10 h-10 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 hover:border-indigo-500 transition-all group cursor-pointer"
+                                      className="relative w-10 h-10 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900 hover:border-indigo-500 transition-all group cursor-pointer"
                                     >
                                       <img
                                         src={thumbUrl}
@@ -1955,10 +2026,10 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                                   </td>
 
                                   <td className="py-3 px-4">
-                                    <div className="font-bold text-white text-xs">{item.name}</div>
-                                    <div className="text-[11px] text-slate-400 line-clamp-1">{item.specification}</div>
+                                    <div className="font-bold text-slate-900 dark:text-white text-xs">{item.name}</div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{item.specification}</div>
                                     {item.sourceChapter && (
-                                      <div className="text-[10px] text-indigo-400 font-mono mt-0.5">{item.sourceChapter}</div>
+                                      <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">{item.sourceChapter}</div>
                                     )}
                                   </td>
                                   <td className="py-3 px-4">
@@ -1967,13 +2038,13 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                                   <td className="py-3 px-4">
                                     {getSourcingBadge(item.sourcingChannel)}
                                   </td>
-                                  <td className="py-3 px-4 text-center font-mono text-slate-300">
-                                    {item.quantityPerBatchUnit} <span className="text-[10px] text-slate-500">{item.unit}</span>
+                                  <td className="py-3 px-4 text-center font-mono text-slate-700 dark:text-slate-300">
+                                    {item.quantityPerBatchUnit} <span className="text-[10px] text-slate-400">{item.unit}</span>
                                   </td>
-                                  <td className="py-3 px-4 text-center font-mono font-bold text-cyan-400">
+                                  <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600 dark:text-cyan-400">
                                     {item.totalQuantity} <span className="text-[10px] text-slate-400">{item.unit}</span>
                                   </td>
-                                  <td className="py-3 px-4 text-slate-300">
+                                  <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
                                     {item.leadAssignee || 'Unassigned'}
                                   </td>
                                   <td className="py-3 px-4 text-center">
@@ -1984,14 +2055,14 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                                       <button
                                         onClick={() => handleOpenEditItem(item)}
                                         title="Edit Item"
-                                        className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                                        className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                       >
                                         <Edit2 className="w-3.5 h-3.5" />
                                       </button>
                                       <button
                                         onClick={() => handleDeleteItem(item)}
                                         title="Delete Item"
-                                        className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
@@ -2002,7 +2073,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                             })
                           ) : (
                             <tr>
-                              <td colSpan={9} className="py-8 text-center text-slate-500 text-xs">
+                              <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
                                 No deliverables matching the selected filter. Click <strong>"+ Add Deliverable"</strong> to add items to {activeClass.name}.
                               </td>
                             </tr>
@@ -2013,7 +2084,7 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                   </div>
                 </div>
               ) : (
-                <div className="py-12 text-center text-slate-500 text-xs bg-slate-950 rounded-2xl border border-slate-800">
+                <div className="py-12 text-center text-slate-500 text-xs bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200/80 dark:border-slate-800">
                   No classes defined yet. Click <strong>"+ Add Class"</strong> to create a class tab (e.g. Class 6, Class 7, etc.).
                 </div>
               )}
@@ -2223,29 +2294,68 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
 
             <form onSubmit={handleCreateProjectSubmit} className="space-y-4 text-xs">
               <label className="block space-y-1.5 font-bold text-slate-300">Product line
-                <select className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 focus:border-indigo-400" value={productLine} onChange={e => setProductLine(e.target.value as ProductLine | "")}>
-                  <option value="">General project</option>{Object.keys(portfolioChecks).map(line => <option key={line}>{line}</option>)}
+                <select className="mt-1.5 block w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-sm focus:border-indigo-500 focus:outline-none" value={productLine} onChange={e => setProductLine(e.target.value as ProductLine | "")}>
+                  <option value="">General project</option>{Object.keys(portfolioChecks).map(line => <option key={line} value={line}>{line}</option>)}
                 </select>
               </label>
               {productLine && <label className="block space-y-1.5 font-bold text-slate-300">Catalog BOM assembly
-                <select className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 focus:border-indigo-400" required value={assembly} onChange={e => setAssembly(e.target.value)}>
+                <select className="mt-1.5 block w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-sm focus:border-indigo-500 focus:outline-none" required value={assembly} onChange={e => setAssembly(e.target.value)}>
                   <option value="">Select assembly</option>{inventory.map(i => <option key={i.id} value={i.id}>{i.sku} {i.name}</option>)}
                 </select></label>}
               {/* Template Choice */}
               <div className="space-y-1.5">
-                <label className="text-slate-300 font-bold">{productLine ? "Catalog BOM overrides starter template" : "Starter Template"}</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="text-slate-300 font-bold">{productLine ? "Catalog BOM overrides starter template" : "Starter Template / Prastuti Kit Blueprint"}</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setTemplateType('CURRICULUM')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       templateType === 'CURRICULUM'
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                     }`}
                   >
-                    <div className="font-bold text-xs">🎓 Curriculum Template</div>
-                    <div className="text-[10px] text-slate-400 mt-1">236 items (Class 8, 9, 10 & Common Crate)</div>
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-indigo-400">🎓 Prastuti All-Grades</div>
+                    <div className="text-[10px] text-slate-400 mt-1">Class 8, 9, 10 & Common Crate (Complete School Lab)</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTemplateType('PRASTUTI_G8')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      templateType === 'PRASTUTI_G8'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-blue-400">📘 Prastuti Grade 8</div>
+                    <div className="text-[10px] text-slate-400 mt-1">18 Experiments · 28 Components</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTemplateType('PRASTUTI_G9')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      templateType === 'PRASTUTI_G9'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-emerald-400">📗 Prastuti Grade 9</div>
+                    <div className="text-[10px] text-slate-400 mt-1">16 Experiments · 26 Components</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTemplateType('PRASTUTI_G10')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      templateType === 'PRASTUTI_G10'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-amber-400">📙 Prastuti Grade 10</div>
+                    <div className="text-[10px] text-slate-400 mt-1">18 Experiments · 34 Components</div>
                   </button>
 
                   <button
@@ -2253,11 +2363,11 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                     onClick={() => setTemplateType('STANDARD_LAB')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       templateType === 'STANDARD_LAB'
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                     }`}
                   >
-                    <div className="font-bold text-xs">🔬 Standard STEM Lab</div>
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-purple-400">🔬 Standard STEM Lab</div>
                     <div className="text-[10px] text-slate-400 mt-1">Class 6–10 clean preset tabs</div>
                   </button>
 
@@ -2266,12 +2376,12 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                     onClick={() => setTemplateType('BLANK')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       templateType === 'BLANK'
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                        ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-600/10'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                     }`}
                   >
-                    <div className="font-bold text-xs">📄 Blank Custom Project</div>
-                    <div className="text-[10px] text-slate-400 mt-1">Empty blank canvas</div>
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-slate-300">📄 Blank Custom Project</div>
+                    <div className="text-[10px] text-slate-400 mt-1">Empty custom canvas</div>
                   </button>
                 </div>
               </div>
@@ -2718,6 +2828,166 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
                   className="px-5 py-2 rounded-xl text-white font-bold bg-indigo-600 hover:bg-indigo-500 cursor-pointer"
                 >
                   Add Class
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 7B. Modal: Add Prastuti Kit to Project ===== */}
+      {isAddPrastutiModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-400" />
+                <h3 className="text-base font-bold text-white">Instantiate Prastuti Kit into Project</h3>
+              </div>
+              <button
+                onClick={() => setIsAddPrastutiModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400">
+              Select an official ExperiMind curriculum blueprint. Its activity pouches, required materials, units, and sourcing channels will be automatically instantiated into this project.
+            </p>
+
+            <form onSubmit={handleAddPrastutiKitSubmit} className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <label className="text-slate-300 font-bold block">Select Kit Blueprint *</label>
+                <div className="space-y-2">
+                  {[
+                    {
+                      id: 'prastuti-grade-8',
+                      name: '8th Grade Prastuti Experiential Science Kit',
+                      badge: 'Grade 8 Curriculum',
+                      experiments: 18,
+                      components: 28,
+                      desc: 'Sound Physics, Force & Pressure, Cell Anatomy, Synthetic Fibres, Chemical Effects of Current'
+                    },
+                    {
+                      id: 'prastuti-grade-9',
+                      name: '9th Grade Prastuti Experiential Science Kit',
+                      badge: 'Grade 9 Curriculum',
+                      experiments: 16,
+                      components: 26,
+                      desc: 'Motion, Gravitation, Work & Energy, Matter in Surroundings, Atoms & Molecules'
+                    },
+                    {
+                      id: 'prastuti-grade-10',
+                      name: '10th Grade Prastuti Experiential Science Kit',
+                      badge: 'Grade 10 Curriculum',
+                      experiments: 18,
+                      components: 34,
+                      desc: 'Chemical Reactions, Acids Bases & Salts, Metals & Non-Metals, Light & Optics, Electricity'
+                    },
+                    {
+                      id: 'common-crate',
+                      name: 'Common Laboratory Crate',
+                      badge: 'Grades 8–10 Shared Crate',
+                      experiments: 'Multi-grade',
+                      components: 22,
+                      desc: 'Vernier Calipers, Screw Gauges, Multimeters, Spring Balances, Prisms & Heavy Apparatus'
+                    },
+                    {
+                      id: 'universal-crate',
+                      name: 'Universal Demonstration Crate',
+                      badge: 'Institution Shared Equipment',
+                      experiments: 'School-wide',
+                      components: 15,
+                      desc: 'Digital Microscope, Hotplate Stirrers, Safety Gear & Reagent Stock Buffer'
+                    }
+                  ].map(k => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => setSelectedPrastutiKitId(k.id)}
+                      className={`w-full p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                        selectedPrastutiKitId === k.id
+                          ? 'bg-indigo-600/15 border-indigo-500 shadow-md shadow-indigo-600/10'
+                          : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs font-bold ${selectedPrastutiKitId === k.id ? 'text-white' : 'text-slate-200'}`}>
+                            {k.name}
+                          </span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 font-semibold border border-indigo-500/20">
+                            {k.badge}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate">{k.desc}</p>
+                        <p className="text-[10px] text-slate-500 font-mono">
+                          {k.experiments} Experiments · {k.components} Standard Items
+                        </p>
+                      </div>
+                      <div className="shrink-0 mt-1">
+                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                          selectedPrastutiKitId === k.id ? 'border-indigo-500 bg-indigo-600' : 'border-slate-700'
+                        }`}>
+                          {selectedPrastutiKitId === k.id && <Check className="w-2.5 h-2.5 text-white" />}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Multiplier */}
+              <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-slate-300 font-bold">Target Quantity (Batch Multiplier):</label>
+                  <div className="flex items-center gap-1">
+                    {[1, 5, 10, 25, 50, 100].map(m => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setPrastutiMultiplier(m)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-all cursor-pointer ${
+                          prastutiMultiplier === m
+                            ? 'bg-indigo-600 text-white font-black'
+                            : 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        {m}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={prastutiMultiplier}
+                    onChange={e => setPrastutiMultiplier(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-24 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-center focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <span className="text-xs text-slate-400">
+                    Kits for this deployment (e.g. 25 kits = 25 × each student pouch item)
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddPrastutiModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-slate-400 hover:text-white bg-slate-800/60 hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl text-white font-bold bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" /> Instantiate Kit into Project
                 </button>
               </div>
             </form>
@@ -3431,6 +3701,20 @@ export default function ProjectPortfolioManagerTab({ onNavigateToTab }: ProjectP
           </div>
         </div>
       )}
+
+      {/* ===== Auxiliary R&D Tool & Prototype Custody Desk (Collapsible) ===== */}
+      <details className="group rounded-3xl border border-slate-800 bg-slate-900/40 p-5 shadow-xl transition-all">
+        <summary className="flex cursor-pointer items-center justify-between font-bold text-sm text-slate-300 hover:text-white select-none">
+          <div className="flex items-center gap-2">
+            <Wrench className="w-4 h-4 text-indigo-400" />
+            <span>R&D FabLab Tool & Prototype Custody Desk (Asset Checkout / Return)</span>
+          </div>
+          <span className="text-xs text-slate-500 group-open:rotate-180 transition-transform">▼</span>
+        </summary>
+        <div className="mt-4 pt-4 border-t border-slate-800">
+          <LabLoans inventory={inventory} role={user?.role} />
+        </div>
+      </details>
 
       {/* ===== 9. Executive Project Procurement & Production Dispatch Modal ===== */}
       {isProjectDispatchModalOpen && selectedProject && (

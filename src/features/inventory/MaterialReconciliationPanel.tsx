@@ -21,13 +21,13 @@ export default function MaterialReconciliationPanel() {
     } catch (e) {if(request===generation.current)setError(e instanceof Error?e.message:'Reconciliation unavailable');}
     finally {if(request===generation.current)setBusy(false);}
   }
-  return <section aria-labelledby="material-reconciliation-heading" className="min-w-0 space-y-4 rounded-2xl border border-slate-300 p-4">
-    <h2 id="material-reconciliation-heading" className="text-xl font-semibold">Project material reconciliation</h2>
-    <p>DRAFT / NOT AUTHORIZED · D6 BLOCKED · Pilot NO-GO. Read-only evidence; no transfer, release, settlement or stock posting.</p>
-    <p className="text-sm">A = approved, F = fulfilled, H = held, U = unallocated within each account and unit. PO coverage is a subset of PR H. Physical stock and exclusive reservations are separate evidence. School delivery F does not settle output H or supplier/payables obligations.</p>
+  return <section aria-labelledby="material-reconciliation-heading" className="min-w-0 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-5 text-slate-100 shadow-xl">
+    <h2 id="material-reconciliation-heading" className="text-xl font-bold text-slate-100">Project material reconciliation</h2>
+    <p className="text-xs text-amber-400 font-mono">DRAFT / NOT AUTHORIZED · D6 BLOCKED · Pilot NO-GO. Read-only evidence; no transfer, release, settlement or stock posting.</p>
+    <p className="text-xs text-slate-400">A = approved, F = fulfilled, H = held, U = unallocated within each account and unit. PO coverage is a subset of PR H. Physical stock and exclusive reservations are separate evidence. School delivery F does not settle output H or supplier/payables obligations.</p>
     <form onSubmit={e=>{e.preventDefault();void load();}} className="flex flex-wrap items-end gap-3">
-      <label className="min-w-0 flex-1">Project UUID<input required value={project} onChange={e=>{generation.current++;setProject(e.target.value);setView(undefined);setBusy(false);setError('');}} className="min-h-11 w-full rounded-xl border border-slate-300 bg-transparent p-3" autoComplete="off"/></label>
-      <button disabled={busy||!project.trim()} className="min-h-11 rounded-xl border border-slate-300 px-4 py-3 disabled:opacity-40">{busy?'Loading evidence…':'Reconcile project'}</button>
+      <label className="min-w-0 flex-1 text-xs font-semibold text-slate-300">Project UUID<input required value={project} onChange={e=>{generation.current++;setProject(e.target.value);setView(undefined);setBusy(false);setError('');}} className="mt-1 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none" autoComplete="off"/></label>
+      <button disabled={busy||!project.trim()} className="min-h-11 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2.5 text-xs font-bold text-slate-200 transition disabled:opacity-40">{busy?'Loading evidence…':'Reconcile project'}</button>
     </form>
     <div aria-live="polite">{busy&&<p>Reading authoritative sources…</p>}</div>
     {error&&<p role="alert" className="text-red-600">{error}</p>}

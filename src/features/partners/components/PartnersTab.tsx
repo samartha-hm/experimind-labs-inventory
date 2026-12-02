@@ -121,27 +121,27 @@ export default function PartnersTab({ role }: PartnersTabProps) {
   return (
     <div className="space-y-6 w-full">
       {/* Header */}
-      <div className="bg-white/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200/60 shadow-xl shadow-indigo-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-xl shadow-indigo-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2.5 tracking-tight">
-            <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100/80">
+          <h2 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 tracking-tight">
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-2xl border border-emerald-100/80 dark:border-emerald-900/50">
               <Users className="w-5 h-5" />
             </div>
             Partners & Directory Management
           </h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Manage approved suppliers, component vendors, and corporate customers with full owner control.
           </p>
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
-          <div className="bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80 flex items-center gap-1">
+          <div className="bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700 flex items-center gap-1">
             <button
               onClick={() => setViewMode('grid')}
               className={`p-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-white text-indigo-600 shadow-xs border border-slate-200/60'
-                  : 'text-slate-500 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -150,8 +150,8 @@ export default function PartnersTab({ role }: PartnersTabProps) {
               onClick={() => setViewMode('table')}
               className={`p-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'table'
-                  ? 'bg-white text-indigo-600 shadow-xs border border-slate-200/60'
-                  : 'text-slate-500 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <List className="w-4 h-4" />
@@ -169,14 +169,14 @@ export default function PartnersTab({ role }: PartnersTabProps) {
       </div>
 
       {/* Subtab navigation */}
-      <div className="bg-white/80 backdrop-blur-md p-4 rounded-3xl border border-slate-200/60 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveSubTab('vendors')}
             className={`px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer ${
               activeSubTab === 'vendors'
-                ? 'bg-slate-900 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-md'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <Building2 className="w-4 h-4" /> Component Vendors ({vendors.length})
@@ -185,8 +185,8 @@ export default function PartnersTab({ role }: PartnersTabProps) {
             onClick={() => setActiveSubTab('customers')}
             className={`px-4 py-2 rounded-2xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer ${
               activeSubTab === 'customers'
-                ? 'bg-slate-900 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-md'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <UserCheck className="w-4 h-4" /> B2B Customers ({customers.length})
@@ -200,7 +200,7 @@ export default function PartnersTab({ role }: PartnersTabProps) {
             placeholder={`Search ${activeSubTab}...`}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
       </div>
@@ -211,27 +211,27 @@ export default function PartnersTab({ role }: PartnersTabProps) {
           {(activeSubTab === 'vendors' ? filteredVendors : filteredCustomers).map((item: any) => (
             <div
               key={item.id}
-              className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-xl transition-all space-y-4 relative group"
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-xl transition-all space-y-4 relative group"
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider font-mono">
+                  <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider font-mono">
                     {item.code}
                   </span>
-                  <h3 className="font-extrabold text-slate-900 text-base">{item.name}</h3>
+                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base">{item.name}</h3>
                 </div>
 
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => setEditingPartner(item)}
-                    className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                     title="Edit Partner Record"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => handleDeletePartner(item.id)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
                     title="Delete Partner Record"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -239,7 +239,7 @@ export default function PartnersTab({ role }: PartnersTabProps) {
                 </div>
               </div>
 
-              <div className="space-y-1 text-xs text-slate-600">
+              <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
                 <p className="flex items-center gap-2"><Users className="w-3.5 h-3.5 text-slate-400" /> {item.contactName}</p>
                 <p className="flex items-center gap-2"><Mail className="w-3.5 h-3.5 text-slate-400" /> {item.email}</p>
                 <p className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-slate-400" /> {item.phone}</p>
@@ -247,24 +247,24 @@ export default function PartnersTab({ role }: PartnersTabProps) {
               </div>
 
               {activeSubTab === 'vendors' && (
-                <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-2.5 space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between text-slate-600">
+                <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700 rounded-xl p-2.5 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                     <span className="font-medium">On-Time Delivery Rate:</span>
-                    <span className="font-mono font-bold text-emerald-600">98.4% ★★★★★</span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">98.4% ★★★★★</span>
                   </div>
-                  <div className="flex items-center justify-between text-slate-600">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                     <span className="font-medium">Avg Lead Time:</span>
-                    <span className="font-mono font-bold text-slate-800">4.2 Days</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">4.2 Days</span>
                   </div>
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-400">
                   {activeSubTab === 'vendors' ? 'Payment Terms' : 'Credit Limit'}
                 </span>
-                <span className="text-slate-900 font-mono">
-                  {activeSubTab === 'vendors' ? item.paymentTerms : `$${item.creditLimit?.toLocaleString()}`}
+                <span className="text-slate-900 dark:text-white font-mono">
+                  {activeSubTab === 'vendors' ? item.paymentTerms : `₹${item.creditLimit?.toLocaleString('en-IN')}`}
                 </span>
               </div>
             </div>

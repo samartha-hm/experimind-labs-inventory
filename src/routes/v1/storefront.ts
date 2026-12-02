@@ -4,49 +4,8 @@ import { AppDataSource } from "../../db.ts";
 
 const router = Router();
 
-// Helper to determine educational grade levels & rating
-function enrichProduct(item: any) {
-  const nameLower = (item.name || "").toLowerCase();
-  const catLower = (item.category || "").toLowerCase();
-
-  let gradeLevel = "Grades 6–10";
-  let badge = "";
-  if (item.sku && item.sku.startsWith("EXP-KIT")) {
-    badge = "National Award Winner";
-    gradeLevel = "Grades 6–12 (ATL)";
-  } else if (catLower.includes("anubhav")) {
-    gradeLevel = "Grades 1–5 (Early STEM)";
-    badge = "Early Learning";
-  } else if (catLower.includes("math")) {
-    gradeLevel = "Grades 6–10";
-    badge = "Visual Math";
-  } else if (catLower.includes("robotics") || catLower.includes("electronics") || catLower.includes("iqnaax")) {
-    gradeLevel = "Ages 10+ / ATL";
-    badge = "IoT & Coding";
-  } else if (catLower.includes("prastuti") || catLower.includes("physics")) {
-    gradeLevel = "Grades 8–12";
-    badge = "Lab Demonstration";
-  } else if (catLower.includes("chemical")) {
-    gradeLevel = "Grades 9–12";
-    badge = "Lab Grade";
-  }
-
-  // Consistent rating generator based on string hash
-  const hash = (item.name || "").split("").reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
-  const rating = (4.7 + (hash % 4) * 0.1).toFixed(1);
-  const reviewsCount = 25 + (hash % 140);
-
-  return {
-    ...item,
-    basePrice: Number(item.basePrice) || 0,
-    stockQty: Number(item.stockQty) || 0,
-    threshold: Number(item.threshold) || 0,
-    gradeLevel,
-    badge,
-    rating: Number(rating),
-    reviewsCount,
-    curriculumTags: ["Hands-on STEM", "Activity Based", "NEP 2020 Aligned"]
-  };
+function normalizeProduct<T extends { basePrice: unknown; stockQty: unknown }>(item: T) {
+  return { ...item, basePrice: Number(item.basePrice), stockQty: Number(item.stockQty) };
 }
 
 // GET /api/public/storefront/catalog
@@ -57,9 +16,9 @@ router.get("/catalog", async (req, res) => {
     let query = `
       SELECT 
         id, sku, name, description, base_price as "basePrice", ${availableToPromise} as "stockQty",
-        unit, threshold, is_common as "isCommon", is_subassembly as "isSubassembly",
-        is_sellable as "isSellable", is_hidden as "isHidden", image_url as "imageUrl",
-        category, bin_location as "binLocation"
+        unit,
+        image_url as "imageUrl",
+        category
       FROM inventory_items
       WHERE ${publicItem}
         AND is_sellable = true 
@@ -84,7 +43,7 @@ router.get("/catalog", async (req, res) => {
     query += ` ORDER BY CASE WHEN sku LIKE 'EXP-KIT%' THEN 0 ELSE 1 END ASC, name ASC`;
 
     const items = await AppDataSource.query(query, params);
-    const parsedItems = items.map(enrichProduct);
+    const parsedItems = items.map(normalizeProduct);
 
     res.json(parsedItems);
   } catch (e: any) {
@@ -122,9 +81,9 @@ router.get("/product/:id", async (req, res) => {
     let query = `
       SELECT 
         id, sku, name, description, base_price as "basePrice", ${availableToPromise} as "stockQty",
-        unit, threshold, is_common as "isCommon", is_subassembly as "isSubassembly",
-        is_sellable as "isSellable", is_hidden as "isHidden", image_url as "imageUrl",
-        category, bin_location as "binLocation"
+        unit,
+        image_url as "imageUrl",
+        category
       FROM inventory_items
       WHERE ${publicItem} AND `;
       
@@ -143,7 +102,7 @@ router.get("/product/:id", async (req, res) => {
       return res.status(404).json({ error: "Product not found" });
     }
 
-    const parsedItem = enrichProduct(items[0]);
+    const parsedItem = normalizeProduct(items[0]);
     res.json(parsedItem);
   } catch (e: any) {
     console.error("Storefront product detail error:", e);

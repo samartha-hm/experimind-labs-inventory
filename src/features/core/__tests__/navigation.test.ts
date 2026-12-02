@@ -73,6 +73,11 @@ describe('workspace navigation groups', () => {
     }
   });
 
+  it('finds secondary destinations within the current role', () => {
+    expect(getVisibleGroups('inventory_staff', 'preparation')[0]?.items[0].tabId).toBe('production_command');
+    expect(getVisibleGroups('inventory_staff', 'Governance')).toEqual([]);
+  });
+
   it('keeps the admin surface complete and ordered', () => {
     const adminGroups = getVisibleGroups('admin');
     expect(adminGroups.map((group) => group.id)).toEqual([

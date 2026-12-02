@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
-  Sparkles,
+  Boxes,
+  Search,
   LogOut,
   ChevronRight,
   X,
@@ -9,7 +10,6 @@ import {
 import { useAuth } from '@/src/AuthContext';
 import UserProfileModal from '@/src/shared/components/UserProfileModal';
 import {
-  getGroupDefaultTab,
   getGroupForTab,
   getVisibleGroups,
 } from '@/src/features/core/navigation';
@@ -48,7 +48,9 @@ export default function Sidebar({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
-  const groups = getVisibleGroups(role);
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLowerCase();
+  const groups = getVisibleGroups(role, query, activeTab);
   const activeGroup = getGroupForTab(activeTab);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
     () => new Set(activeGroup ? [activeGroup.id] : []),
@@ -104,11 +106,12 @@ export default function Sidebar({
 
   const navigate = (tabId: string) => {
     setActiveTab(tabId);
+    setQuery('');
     if (onCloseMobile) onCloseMobile();
   };
 
   const itemClasses = (isActive: boolean): string =>
-    `w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+    `w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-lg text-sm text-left font-medium transition-colors cursor-pointer ${
       isActive
         ? 'bg-indigo-600 text-white font-bold'
         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900/80 hover:text-slate-900 dark:hover:text-slate-200'
@@ -142,21 +145,21 @@ export default function Sidebar({
       <aside
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`w-64 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex flex-col h-screen fixed md:sticky top-0 shrink-0 border-r border-slate-200 dark:border-slate-800 z-50 transition-transform duration-300 ease-out overscroll-contain ${
-          isOpenMobile ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        className={`w-64 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 flex flex-col h-dvh fixed md:sticky top-0 shrink-0 border-r border-slate-200 dark:border-slate-800 z-50 transition-transform duration-300 ease-out overscroll-contain ${
+          isOpenMobile ? 'visible translate-x-0' : 'invisible -translate-x-full md:visible md:translate-x-0'
         }`}
       >
         {/* Brand Header */}
         <div className="p-4 md:p-5 border-b border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" />
+              <Boxes className="w-5 h-5 text-white" />
             </div>
             <div>
               <span className="block font-extrabold text-slate-900 dark:text-white tracking-tight text-sm">
                 Experimind Labs
               </span>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Inventory Operations</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">Operations workspace</p>
             </div>
           </div>
           {onCloseMobile && (
@@ -171,44 +174,54 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Grouped Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1 overscroll-contain">
+        <label className="relative mx-3 mt-4 block">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+          <input type="search" aria-label="Find a workspace" placeholder="Find a workspace"
+            value={query} onChange={event => setQuery(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2 pr-2 pl-9 text-sm dark:border-slate-700 dark:bg-slate-900" />
+        </label>
+        <nav aria-label="Workspace navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-1 overscroll-contain">
+          {groups.length === 0 && <p role="status" className="px-3 py-2 text-sm">No matching workspaces.</p>}
           {groups.map((group) => {
             const isActiveGroup = activeGroup?.id === group.id;
             const isExpanded = expandedGroups.has(group.id);
 
-            if (group.items.length === 1) {
-              const item = group.items[0];
-              const isActive = activeTab === item.tabId;
-              const ItemIcon = item.icon;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => navigate(item.tabId)}
-                  className={itemClasses(isActive)}
-                  aria-current={isActive ? 'page' : undefined}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ItemIcon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500'}`} />
-                    <span>{item.label}</span>
-                  </span>
-                  {renderBadge(item.tabId, isActive)}
-                </button>
-              );
+            if (search || group.items.length === 1) {
+              return group.items.map(item => {
+                const isActive = activeTab === item.tabId;
+                const ItemIcon = item.icon;
+                return (
+                  <button
+                    key={item.tabId}
+                    type="button"
+                    onClick={() => navigate(item.tabId)}
+                    className={itemClasses(isActive)}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ItemIcon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500'}`} />
+                      <span>{item.label}</span>
+                    </span>
+                    {renderBadge(item.tabId, isActive)}
+                  </button>
+                );
+              });
             }
 
             const GroupIcon = group.icon;
-            const defaultTab = getGroupDefaultTab(group);
             return (
               <div key={group.id}>
                 <button
                   type="button"
                   onClick={() => {
-                    setExpandedGroups((prev) => new Set(prev).add(group.id));
-                    navigate(defaultTab);
+                    setExpandedGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(group.id)) next.delete(group.id);
+                      else next.add(group.id);
+                      return next;
+                    });
                   }}
-                  className={itemClasses(isActiveGroup && activeTab === defaultTab)}
+                  className={itemClasses(false)}
                   aria-expanded={isExpanded}
                 >
                   <span className="flex items-center gap-2.5">
@@ -252,7 +265,7 @@ export default function Sidebar({
               </div>
             );
           })}
-        </div>
+        </nav>
 
         {/* Footer: Profile, Role, Sign Out */}
         <div className="p-3 border-t border-slate-100 dark:border-slate-800/60 space-y-2">

@@ -1,3 +1,7 @@
+# Current UI review — 2026-11-14
+
+Continue `fix/all-pages-ui-review`. Shared accessibility and documented workflow fixes are implemented; see SESSION_HANDOFF.md for fresh checks. All-page visual acceptance remains outstanding: browser navigation timed out and no authenticated isolated backend was running. Start the existing isolated runtime without resetting/reseeding data, then review ERP routes and storefront routes at desktop/mobile sizes. Verify API-outage retry, custody/fulfillment refresh failures, and payment QR keyboard interaction. Preserve preexisting untracked files. No merge/deploy; verify remote ownership/push authorization before publishing.
+
 # Release deployment
 
 Verified release checkpoint `7214037` passed 755/755 tests and both app builds. Configure STOREFRONT_ORG_ID for the target tenant and run the documented production migration before serving traffic. Prior acceptance backlog follows.

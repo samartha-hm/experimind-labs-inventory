@@ -10,23 +10,36 @@ import './index.css';
 const isDesignPreview = import.meta.env.DEV && window.location.pathname === '/__design/13b';
 const PrecisionPreview = import.meta.env.DEV ? lazy(() => import('./design/precision/PrecisionPreview')) : null;
 
-// Safely register ServiceWorker with full error suppression for self-signed certificates / raw IPs
-if (!isDesignPreview && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  try {
-    registerSW({
-      immediate: true,
-      onRegisteredSW(swUrl, r) {
-        if (import.meta.env.DEV) {
-          console.log('[PWA] ServiceWorker registered:', swUrl, r);
+// In development mode, purge any legacy ServiceWorkers and CacheStorage so developers and users always see fresh Vite HMR code
+if (typeof window !== 'undefined') {
+  if (import.meta.env.DEV) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const reg of registrations) {
+          reg.unregister().then((success) => {
+            if (success) console.log('[PWA] Unregistered stale dev serviceWorker:', reg.scope);
+          });
         }
-      },
-      onRegisterError(error) {
-        // Silently capture SSL SecurityError on untrusted/self-signed raw IP certificates
-        console.warn('[PWA] ServiceWorker registration skipped (SSL/Origin):', error?.message || error);
-      },
-    });
-  } catch (err) {
-    console.warn('[PWA] ServiceWorker registration bypassed:', err);
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        for (const key of keys) {
+          caches.delete(key).then(() => console.log('[PWA] Cleared stale cache:', key));
+        }
+      });
+    }
+  } else if (!isDesignPreview && 'serviceWorker' in navigator) {
+    try {
+      registerSW({
+        immediate: true,
+        onRegisterError(error) {
+          console.warn('[PWA] ServiceWorker registration skipped (SSL/Origin):', error?.message || error);
+        },
+      });
+    } catch (err) {
+      console.warn('[PWA] ServiceWorker registration bypassed:', err);
+    }
   }
 }
 

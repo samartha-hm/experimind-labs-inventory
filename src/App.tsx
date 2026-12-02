@@ -11,8 +11,6 @@ import { useUndoRedo } from '@/src/contexts/UndoRedoContext';
 import Sidebar from '@/src/shared/components/Sidebar';
 import Header from '@/src/shared/components/Header';
 import OperationsWorkspace from '@/src/features/core/OperationsWorkspace';
-import StocktakePanel from '@/src/features/inventory/StocktakePanel';
-import HistoricalReconciliationPanel from '@/src/features/inventory/HistoricalReconciliationPanel';
 import BOMCustomizerModal from '@/src/features/kitting/components/BOMCustomizerModal';
 import CreateKitModal from '@/src/features/kitting/components/CreateKitModal';
 import StockTransferTab from '@/src/features/warehouse/components/StockTransferTab';
@@ -36,8 +34,9 @@ import MobileBottomNav from '@/src/shared/components/MobileBottomNav';
 import { canAccessTab, getDefaultWorkspaceTab } from '@/src/features/core/workspacePolicy';
 
 const ProjectPlanningTab = lazy(() => import('@/src/features/projects/ProjectPlanningTab'));
+const ProjectPortfolioManagerTab = lazy(() => import('@/src/features/projects/ProjectPortfolioManagerTab'));
 const InventoryTab = lazy(() => import('@/src/features/inventory/components/InventoryTab'));
-const ProductLibrary = lazy(() => import('@/src/features/kit-builder/LiveKitStudio'));
+const ProductLibrary = lazy(() => import('@/src/features/kit-builder/ProductLibrary'));
 const SalesOrdersTab = lazy(() => import('@/src/features/sales/components/SalesOrdersTab'));
 const StorefrontManagerTab = lazy(() => import('@/src/features/storefront/components/StorefrontManagerTab'));
 const StickerMonitoringHubTab = lazy(() => import('@/src/features/stickers/StickerMonitoringHubTab'));
@@ -45,8 +44,10 @@ const KittingTab = lazy(() => import('@/src/features/kitting/components/KittingT
 const WarehousesTab = lazy(() => import('@/src/features/warehouse/components/WarehousesTab'));
 const PredictiveAnalyticsTab = lazy(() => import('@/src/features/analytics/PredictiveAnalyticsTab'));
 const PartnersTab = lazy(() => import('@/src/features/partners/components/PartnersTab'));
+const PurchaseOrdersTab = lazy(() => import('@/src/features/procurement/components/PurchaseOrdersTab'));
 const SupplyPlanningPanel = lazy(() => import('@/src/features/procurement/components/SupplyPlanningPanel'));
 const ProductionPlanningPanel = lazy(() => import("./features/production/ProductionPlanningPanel"));
+const ProductionCommandCenterTab = lazy(() => import('@/src/features/production/ProductionCommandCenterTab'));
 
 function MainApp() {
   const { inventory, kits, transactions, loading, addInventoryItem, updateInventoryItem, deleteInventoryItem, updateKitBOM, addKitBOM, deleteKitBOM, logTransaction, salesOrders = [] } = useData();
@@ -290,7 +291,8 @@ function MainApp() {
   };
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-gradient-to-br from-slate-100 via-slate-50 to-indigo-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/40 flex font-sans antialiased text-slate-800 dark:text-slate-100 transition-colors pb-[env(safe-area-inset-bottom,0px)]">
+    <div className="h-dvh w-full overflow-hidden bg-slate-50 dark:bg-slate-950 flex font-sans antialiased text-slate-800 dark:text-slate-100 transition-colors pb-[env(safe-area-inset-bottom,0px)]">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-indigo-700 focus:p-3 focus:text-white">Skip to main content</a>
       <UndoRedoWidget />
       <Sidebar 
         activeTab={activeTab} 
@@ -317,16 +319,24 @@ function MainApp() {
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
           <div className="p-3 sm:p-6 md:p-8 max-w-7xl mx-auto pb-24 md:pb-8">
-            <main>
+            <main id="main-content" tabIndex={-1}>
               <Suspense fallback={<p role="status" className="p-4 text-sm text-slate-400">Loading workspace…</p>}>
               <PackingPackageLookup />
               {import.meta.env.VITE_TRUSTED_PACKING_ENABLED==='true'&&new URLSearchParams(window.location.search).has('trusted_packing_package')&&<TrustedPackingPanel/>}
               {import.meta.env.VITE_TRUSTED_DELIVERY_ENABLED==='true'&&new URLSearchParams(window.location.search).has('trusted_packing_package')&&<TrustedDeliveryPanel/>}
               {new URLSearchParams(window.location.search).get('packing_workspace') === '1' && <PackingWorkspaceEntry direct />}
               {new URLSearchParams(window.location.search).get('projects_workspace') === '1' && <ProjectsWorkspaceEntry direct />}
-              {activeTab === 'product_library' && <ProductLibrary />}
+              {activeTab === 'product_library' && (
+                <ProductLibrary
+                  onNavigateToTab={(tabId, params) => {
+                    if (params) setProjectNavParams(params);
+                    handleNavigateTab(tabId);
+                  }}
+                />
+              )}
               {activeTab === 'overview' && (
                 <OperationsWorkspace
+                  role={role}
                   inventory={inventory}
                   kits={kits}
                   onNavigate={handleNavigateTab}
@@ -340,30 +350,33 @@ function MainApp() {
 
               {activeTab === 'inventory' && (
                 <div className="space-y-6">
-                <StocktakePanel />
-                <HistoricalReconciliationPanel />
-                <p className="text-sm text-amber-700">Item master below retains historical quantities, prices and locations. Use verified stocktake balances above for planning.</p>
-                <InventoryTab
-                  inventory={inventory}
-                  kits={kits}
-                  onUpdateStock={handleUpdateStock}
-                  onUpdateThreshold={handleUpdateThreshold}
-                  onAddComponent={handleAddComponent}
-                  onUpdateComponent={handleUpdateComponent}
-                  onDeleteComponent={handleDeleteComponent}
-                  onResetInventory={() => {}}
-                  onOpenBarcodeStudio={() => setIsBarcodeStudioOpen(true)}
-                  onOpenBarcodeScanner={() => setIsBarcodeScannerOpen(true)}
-                />
+                  {/* Primary ERP Inventory & Item Catalog */}
+                  <InventoryTab
+                    inventory={inventory}
+                    kits={kits}
+                    onUpdateStock={handleUpdateStock}
+                    onUpdateThreshold={handleUpdateThreshold}
+                    onAddComponent={handleAddComponent}
+                    onUpdateComponent={handleUpdateComponent}
+                    onDeleteComponent={handleDeleteComponent}
+                    onResetInventory={() => {}}
+                    onOpenBarcodeStudio={() => setIsBarcodeStudioOpen(true)}
+                    onOpenBarcodeScanner={() => setIsBarcodeScannerOpen(true)}
+                  />
                 </div>
               )}
 
               {activeTab === 'projects_hub' && (
-                <ProjectsWorkspaceEntry><ProjectPlanningTab /></ProjectsWorkspaceEntry>
+                <ProjectPortfolioManagerTab
+                  onNavigateToTab={(tabId, params) => {
+                    if (params) setProjectNavParams(params);
+                    handleNavigateTab(tabId);
+                  }}
+                />
               )}
 
               {activeTab === 'production_command' && (
-                <ProductionPlanningPanel />
+                <ProductionCommandCenterTab />
               )}
 
               {activeTab === 'sticker_hub' && (
@@ -402,7 +415,7 @@ function MainApp() {
               )}
 
               {activeTab === 'purchase_orders' && (
-                <SupplyPlanningPanel />
+                <PurchaseOrdersTab role={role} />
               )}
 
               {activeTab === 'sales_orders' && (

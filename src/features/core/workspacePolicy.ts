@@ -32,17 +32,27 @@ const roleTabs: Record<PlatformRole, Set<string>> = {
   inventory_staff: new Set([
     ...sharedTabs,
     'purchase_orders',
+    'production_command',
+    'sticker_hub',
     'warehouses',
     'stock_transfer',
     'cycle_counts',
     'vendors',
     'kitting',
+    'analytics',
+    'shop',
+    'user_directory',
   ]),
   project_staff: new Set([
     ...sharedTabs,
     'production_command',
     'sticker_hub',
+    'warehouses',
+    'stock_transfer',
     'kitting',
+    'analytics',
+    'shop',
+    'user_directory',
   ]),
 };
 

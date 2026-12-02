@@ -108,27 +108,27 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
     <div className="space-y-6 w-full">
       <StorefrontQueue />
       {/* Header */}
-      <div className="bg-white/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200/60 shadow-xl shadow-indigo-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-xl shadow-indigo-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2.5 tracking-tight">
-            <div className="p-2.5 bg-purple-50 text-purple-600 rounded-2xl border border-purple-100/80">
+          <h2 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 tracking-tight">
+            <div className="p-2.5 bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 rounded-2xl border border-purple-100/80 dark:border-purple-900/50">
               <PackageCheck className="w-5 h-5" />
             </div>
             Sales Orders & B2B Fulfillment
           </h2>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Issue, edit, and track customer shipments and commercial invoices with full owner control.
           </p>
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
-          <div className="bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80 flex items-center gap-1">
+          <div className="bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700 flex items-center gap-1">
             <button
               onClick={() => setViewMode('grid')}
               className={`p-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-white text-indigo-600 shadow-xs border border-slate-200/60'
-                  : 'text-slate-500 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -137,8 +137,8 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
               onClick={() => setViewMode('table')}
               className={`p-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'table'
-                  ? 'bg-white text-indigo-600 shadow-xs border border-slate-200/60'
-                  : 'text-slate-500 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <List className="w-4 h-4" />
@@ -156,7 +156,7 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
       </div>
 
       {/* Filter bar */}
-      <div className="bg-white/80 backdrop-blur-md p-4 rounded-3xl border border-slate-200/60 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {['all', 'draft', 'picking', 'shipped', 'delivered'].map((st) => (
             <button
@@ -164,8 +164,8 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
               onClick={() => setStatusFilter(st)}
               className={`px-3.5 py-1.5 rounded-xl font-bold text-xs capitalize transition-all cursor-pointer ${
                 statusFilter === st
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               {st} Orders
@@ -180,7 +180,7 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
             placeholder="Search SO number or customer..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium focus:outline-none"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
       </div>
@@ -191,32 +191,32 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
           {filteredOrders.map((so) => (
             <div
               key={so.id}
-              className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs hover:shadow-xl transition-all space-y-4 relative group"
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-xl transition-all space-y-4 relative group"
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-[10px] font-bold text-purple-600 font-mono tracking-wider">{so.soNumber}</span>
-                  <h3 className="font-extrabold text-slate-900 text-base">{so.customerName}</h3>
+                  <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 font-mono tracking-wider">{so.soNumber}</span>
+                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base">{so.customerName}</h3>
                 </div>
 
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => setSelectedSoForPreview(so)}
-                    className="p-1.5 text-slate-400 hover:text-purple-600 rounded-xl transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 rounded-xl transition-colors cursor-pointer"
                     title="Preview Printable Invoice"
                   >
                     <Eye className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => setEditingSo(so)}
-                    className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-xl transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl transition-colors cursor-pointer"
                     title="Edit Sales Order"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => handleDeleteSo(so.id)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-xl transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl transition-colors cursor-pointer"
                     title="Delete Sales Order"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -224,17 +224,19 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
                 </div>
               </div>
 
-              <div className="space-y-1 text-xs text-slate-600 font-medium">
+              <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400 font-medium">
                 <p className="flex items-center gap-2"><Calendar className="w-3.5 h-3.5 text-slate-400" /> Order Date: {so.orderDate}</p>
                 <p className="flex items-center gap-2"><Clock className="w-3.5 h-3.5 text-slate-400" /> Required: {so.requiredDate}</p>
                 <p className="flex items-center gap-2"><Layers className="w-3.5 h-3.5 text-slate-400" /> {so.itemCount} items ordered</p>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-base font-black text-slate-900 font-mono">₹{so.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <span className="text-base font-black text-slate-900 dark:text-white font-mono">₹{so.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 <div className="flex items-center gap-1.5">
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                    so.status === 'shipped' || so.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'
+                    so.status === 'shipped' || so.status === 'completed'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300'
                   }`}>
                     {so.status}
                   </span>
@@ -256,9 +258,9 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
           ))}
         </div>
       ) : (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs table-responsive">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs table-responsive overflow-hidden">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200/80 text-slate-500 uppercase font-bold text-[10px]">
+            <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px]">
               <tr>
                 <th className="p-4">SO Number</th>
                 <th className="p-4">Customer</th>
@@ -269,19 +271,19 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
                 <th className="p-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredOrders.map((so) => (
-                <tr key={so.id} className="hover:bg-slate-50/50">
-                  <td className="p-4 font-mono font-bold text-purple-600">{so.soNumber}</td>
-                  <td className="p-4 font-bold text-slate-900">{so.customerName}</td>
-                  <td className="p-4 text-slate-600">{so.orderDate}</td>
-                  <td className="p-4 text-slate-600">{so.requiredDate}</td>
+                <tr key={so.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                  <td className="p-4 font-mono font-bold text-purple-600 dark:text-purple-400">{so.soNumber}</td>
+                  <td className="p-4 font-bold text-slate-900 dark:text-white">{so.customerName}</td>
+                  <td className="p-4 text-slate-600 dark:text-slate-400">{so.orderDate}</td>
+                  <td className="p-4 text-slate-600 dark:text-slate-400">{so.requiredDate}</td>
                   <td className="p-4">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-700">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       {so.status}
                     </span>
                   </td>
-                  <td className="p-4 font-mono font-bold text-slate-900">₹{so.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td className="p-4 font-mono font-bold text-slate-900 dark:text-white">₹{so.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                   <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
                     {so.status !== 'shipped' && so.status !== 'completed' && (
                       <button
@@ -291,13 +293,13 @@ export default function SalesOrdersTab({ role }: SalesOrdersTabProps) {
                         <Truck className="w-3 h-3" /> Fulfill
                       </button>
                     )}
-                    <button onClick={() => setSelectedSoForPreview(so)} className="p-1 text-slate-400 hover:text-purple-600">
+                    <button onClick={() => setSelectedSoForPreview(so)} className="p-1 text-slate-400 hover:text-purple-600 dark:hover:text-purple-400">
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button onClick={() => setEditingSo(so)} className="p-1 text-slate-400 hover:text-indigo-600">
+                    <button onClick={() => setEditingSo(so)} className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    <button onClick={() => handleDeleteSo(so.id)} className="p-1 text-slate-400 hover:text-rose-600">
+                    <button onClick={() => handleDeleteSo(so.id)} className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </td>

@@ -20,14 +20,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 async function getProduct(id: string) {
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/public/storefront/product/${id}`, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return res.json();
-  } catch (err) {
-    console.error("Failed to fetch product:", err);
-    return null;
-  }
+  const res = await fetch(`${getApiBaseUrl()}/public/storefront/product/${encodeURIComponent(id)}`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Product details unavailable');
+  return res.json();
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {

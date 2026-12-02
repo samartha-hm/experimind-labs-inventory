@@ -20,11 +20,11 @@ async function getCatalog(category?: string, search?: string) {
     }
 
     const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error("Catalog unavailable");
     return res.json();
   } catch (err) {
     console.error("Failed to fetch catalog:", err);
-    return [];
+    throw new Error("Catalog unavailable");
   }
 }
 
@@ -54,6 +54,7 @@ export default async function CatalogPage({
 
   return (
     <CatalogInteractiveView
+      key={`${activeCategory}:${searchQuery}`}
       products={products}
       categories={categories}
       activeCategory={activeCategory}

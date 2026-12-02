@@ -41,6 +41,8 @@ export class InventoryService {
     if (filters.warehouseId)
       qb.andWhere("item.warehouse_id = :wid", { wid: filters.warehouseId });
 
+    qb.andWhere("(item.is_hidden IS NULL OR item.is_hidden = false)");
+
     qb.orderBy("item.created_at", "DESC");
 
     if (filters.page && filters.limit) {

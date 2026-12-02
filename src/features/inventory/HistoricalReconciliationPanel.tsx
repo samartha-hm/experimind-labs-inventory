@@ -4,7 +4,7 @@ import { apiFetch } from "../../utils/api";
 import { reconciliationSources, type ReconciliationPreview, type ReconciliationSource } from "./reconciliationTypes";
 import HistoricalDecisionForm from "./HistoricalDecisionForm";
 
-const control = "min-h-11 rounded-xl border border-slate-300 px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50";
+const control = "min-h-11 rounded-xl border border-slate-700 bg-slate-950 text-slate-100 px-4 py-2.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-50";
 
 export default function HistoricalReconciliationPanel() {
   const { currentUser } = useAuth();
@@ -50,10 +50,10 @@ export default function HistoricalReconciliationPanel() {
     finally {setBusy(false);}
   }
 
-  return <section aria-labelledby="historical-review-title" aria-busy={busy} className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6 space-y-4">
-    <h2 id="historical-review-title" className="text-xl font-semibold">Historical reconciliation review</h2>
-    <p>Historical quantities remain unknown until verified; lifecycle status does not prove lineage. Posted stocktake balances are shown separately above.</p>
-    <p className="rounded-xl bg-amber-50 p-3 text-amber-900">Review decisions change no stock, commitments, custody or fulfillment. Operational activation remains disabled.</p>
+  return <section aria-labelledby="historical-review-title" aria-busy={busy} className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 text-slate-100 shadow-xl sm:p-6 space-y-4">
+    <h2 id="historical-review-title" className="text-xl font-bold text-slate-100">Historical reconciliation review</h2>
+    <p className="text-xs text-slate-400">Historical quantities remain unknown until verified; lifecycle status does not prove lineage. Posted stocktake balances are shown separately above.</p>
+    <p className="rounded-xl border border-amber-800 bg-amber-950/60 p-3 text-xs text-amber-300">Review decisions change no stock, commitments, custody or fulfillment. Operational activation remains disabled.</p>
     <div className="flex flex-wrap items-end gap-3">
       <label className="min-w-0">Historical source
         <select className={`${control} block max-w-full`} value={source} disabled={busy} onChange={event => { setSource(event.target.value as ReconciliationSource); setPreview(undefined); setError(""); }}>

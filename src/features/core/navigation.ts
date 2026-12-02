@@ -17,9 +17,10 @@ import {
   QrCode,
   TrendingUp,
   ShoppingBag,
+  BookOpen,
   type LucideIcon,
 } from 'lucide-react';
-import { canAccessTab } from './workspacePolicy';
+import { canAccessTab, normalizePlatformRole } from './workspacePolicy';
 
 export interface WorkspaceNavItem {
   tabId: string;
@@ -73,10 +74,10 @@ export const workspaceGroups: WorkspaceGroup[] = [
     label: 'Projects & Prastuti',
     icon: FolderKanban,
     items: [
-      { tabId: 'projects_hub', label: 'Projects', icon: FolderKanban },
-      { tabId: 'product_library', label: 'Product Library', icon: Package },
+      { tabId: 'projects_hub', label: 'School Projects', icon: FolderKanban },
+      { tabId: 'product_library', label: 'Prastuti & Kit Blueprints', icon: BookOpen },
       { tabId: 'production_command', label: 'Preparation queue', icon: Factory },
-      { tabId: 'sticker_hub', label: 'Labels & verification', icon: QrCode },
+      { tabId: 'sticker_hub', label: 'Stickers & QR labels', icon: QrCode },
     ],
   },
   {
@@ -100,11 +101,21 @@ export function getGroupDefaultTab(group: WorkspaceGroup): string {
   return group.items[0].tabId;
 }
 
-export function getVisibleGroups(role: string | null): WorkspaceGroup[] {
+export function getVisibleGroups(role: string | null, query = '', activeTab?: string): WorkspaceGroup[] {
+  const search = query.trim().toLowerCase();
+  const staffRole = normalizePlatformRole(role);
+  const secondaryGroups = staffRole === 'project_staff' ? ['admin', 'replenishment'] : ['admin'];
+  const secondaryTabs = staffRole === 'project_staff'
+    ? ['warehouses', 'stock_transfer']
+    : ['production_command', 'sticker_hub'];
   return workspaceGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => canAccessTab(role, item.tabId)),
+      items: group.items.filter(item => {
+        if (!canAccessTab(role, item.tabId)) return false;
+        if (search) return (group.label + ' ' + item.label).toLowerCase().includes(search);
+        return item.tabId === activeTab || staffRole === 'admin' || !(secondaryGroups.includes(group.id) || secondaryTabs.includes(item.tabId));
+      }),
     }))
     .filter((group) => group.items.length > 0);
 }

@@ -8,7 +8,7 @@ import type {PlanningView} from "../projects/planningTypes";
 import {stockUnits,stockText} from "../inventory/physicalQuantity";
 interface Item {id:string;name:string;unit:string;verified_on_hand:number|null;scope:{locations:string[]}|null}
 interface Detail {order:ProductionWorkOrder;availability:{id:string;name:string;unit:string;planned_quantity:string;verified_on_hand:string|null;active_reservations:string;available:string|null}[];reservations:ProductionInputReservation[];issues:ProductionInputIssue[];batches:ProductionBatch[];history:{revision:number;actor_id:string;snapshot:ProductionWorkOrder}[];qc:unknown[]}
-const input="min-h-11 rounded-xl border border-slate-300 bg-transparent p-3",button="min-h-11 rounded-xl border border-slate-300 px-4 py-3 disabled:opacity-40";
+const input="min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500",button="min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-4 py-3 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition cursor-pointer";
 export default function ProductionPlanningPanel({project,onChange}:{project?:PlanningView;onChange?:()=>void}){
   const {currentUser}=useAuth(),role=currentUser?.role??"";
   const readiness=useExecutionReadiness("production-planning");
@@ -30,7 +30,7 @@ export default function ProductionPlanningPanel({project,onChange}:{project?:Pla
   const active=w&&!['completed','cancelled'].includes(w.status);
   const action=(verb:string)=>void run(async()=>{await write(`/orders/${w!.id}/${verb}`,{revision:w!.revision,reason:notes});await open(w!.id);});
   const selectItem=(value:string,set:(s:string)=>void,setU:(s:string)=>void)=>{set(value);setU(items.find(i=>i.id===value)?.unit??"");};
-  return <section className="space-y-4 rounded-2xl border border-slate-300 p-4">
+  return <section className="space-y-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-6 text-slate-900 dark:text-slate-100 shadow-sm">
     <h2 className="text-xl font-semibold">Production and in-house preparation</h2>
     {import.meta.env.VITE_TRUSTED_PRODUCTION_ENABLED==="true"&&<TrustedProductionPanel projectId={project?.id}/>}
     {readiness.notice}

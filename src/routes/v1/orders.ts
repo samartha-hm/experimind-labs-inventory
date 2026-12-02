@@ -109,12 +109,13 @@ async function validateDto<T extends object>(dto: T, cls: new () => T): Promise<
 
 // GET /api/v1/orders/track (Public Tracking Endpoint for Storefront)
 router.get("/track", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   try {
     const orderId = (req.query.orderId as string) || (req.query.id as string) || "";
     const contact = (req.query.contact as string) || (req.query.email as string) || (req.query.phone as string) || "";
 
-    if (!orderId) {
-      return res.status(400).json({ error: "Order ID or Number is required for tracking" });
+    if (typeof orderId !== "string" || typeof contact !== "string" || !orderId.trim() || !contact.trim()) {
+      return res.status(400).json({ error: "Enter your order number and the email or full phone number used at checkout." });
     }
 
     const order = await orderService.trackCustomerOrder(storefrontOrgId(), {
@@ -129,20 +130,6 @@ router.get("/track", async (req, res) => {
     res.json(order);
   } catch (e: any) {
     res.status(500).json({ error: e.message || "Tracking lookup failed" });
-  }
-});
-
-// GET /api/v1/orders/customer/:email (Customer account order history lookup)
-router.get("/customer/:email", async (req, res) => {
-  try {
-    const { email } = req.params;
-    if (!email) {
-      return res.status(400).json({ error: "Email parameter is required" });
-    }
-    const orders = await orderService.getCustomerOrdersByEmail(storefrontOrgId(), email);
-    res.json(orders);
-  } catch (e: any) {
-    res.status(500).json({ error: e.message || "Failed to fetch customer orders" });
   }
 });
 
@@ -170,8 +157,6 @@ router.post("/", async (req, res) => {
       customerPhone,
       customerAddress,
       paymentMethod,
-      carrier: validated.carrier,
-      trackingNumber: validated.trackingNumber || validated.tracking_number,
       gstin: validated.gstin,
       notes: validated.notes,
       items,

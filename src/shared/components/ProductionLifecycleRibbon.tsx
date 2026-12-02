@@ -70,39 +70,39 @@ export default function ProductionLifecycleRibbon({
   return (
     <div className={`space-y-2 ${className}`}>
       {/* Main Stepper Card */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xl backdrop-blur-md">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-800/80">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+            <div className="p-2 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30">
               <Compass className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-400 font-bold">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-bold">
                   STEM Production Pipeline
                 </span>
-                <span className="text-slate-600">•</span>
-                <span className="text-xs font-mono font-bold text-slate-300">
+                <span className="text-slate-300 dark:text-slate-600">•</span>
+                <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">
                   {projectName} ({projectId})
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 End-to-end manufacturing workflow: Planning BOM → Channel Sourcing → 3-Tier Serialization
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 self-start lg:self-auto">
-            <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 font-bold">
+            <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-500/20 font-bold">
               Run: {batchMultiplier}x Multiplier
             </span>
             <button
               type="button"
               onClick={() => setIsGuideOpen(true)}
-              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-700"
+              className="px-3 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
               title="View Architecture & Best Practices Guide"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-indigo-400" />
+              <HelpCircle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>Workflow Guide</span>
             </button>
           </div>
@@ -122,20 +122,20 @@ export default function ProductionLifecycleRibbon({
                 onClick={() => onNavigateStage(s.stage)}
                 className={`relative p-3 rounded-2xl text-left transition-all cursor-pointer group flex items-center justify-between border ${
                   isActive
-                    ? 'bg-gradient-to-r from-slate-900 to-indigo-950/70 border-indigo-500/80 shadow-lg shadow-indigo-500/10 ring-1 ring-indigo-500/40'
+                    ? 'bg-indigo-50/80 dark:bg-indigo-950/70 border-indigo-500 shadow-xs ring-1 ring-indigo-500'
                     : isCompleted
-                    ? 'bg-slate-950/60 border-emerald-500/40 hover:border-emerald-500/80 hover:bg-slate-900/60'
-                    : 'bg-slate-950/40 border-slate-800 hover:border-slate-700 hover:bg-slate-900/40'
+                    ? 'bg-emerald-50/40 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                    : 'bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-mono font-bold text-xs transition-colors ${
                       isActive
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                        ? 'bg-indigo-600 text-white shadow-xs'
                         : isCompleted
-                        ? 'bg-emerald-600/30 text-emerald-400 border border-emerald-500/40'
-                        : 'bg-slate-800 text-slate-400 group-hover:text-slate-200'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                     }`}
                   >
                     {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
@@ -143,23 +143,27 @@ export default function ProductionLifecycleRibbon({
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono font-bold uppercase text-slate-500">
+                      <span className="text-[10px] font-mono font-bold uppercase text-slate-500 dark:text-slate-400">
                         Step {s.stage}
                       </span>
                       {isActive && (
-                        <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-mono font-bold">
+                        <span className="text-[9px] bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.2 rounded font-mono font-bold">
                           CURRENT
                         </span>
                       )}
                     </div>
                     <h4
                       className={`text-xs font-bold truncate transition-colors ${
-                        isActive ? 'text-white' : 'text-slate-300 group-hover:text-white'
+                        isActive
+                          ? 'text-indigo-950 dark:text-white'
+                          : isCompleted
+                          ? 'text-slate-800 dark:text-slate-200'
+                          : 'text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white'
                       }`}
                     >
                       {s.title}
                     </h4>
-                    <p className="text-[10px] text-slate-500 truncate">{s.subtitle}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{s.subtitle}</p>
                   </div>
                 </div>
 
@@ -167,8 +171,10 @@ export default function ProductionLifecycleRibbon({
                   <span
                     className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
                       isActive
-                        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30 font-bold'
-                        : 'bg-slate-800/80 text-slate-400 border-slate-700'
+                        ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/30 font-bold'
+                        : isCompleted
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 font-medium'
+                        : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     {s.badge}

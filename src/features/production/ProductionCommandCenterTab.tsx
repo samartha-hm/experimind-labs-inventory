@@ -446,33 +446,30 @@ export default function ProductionCommandCenterTab({
       />
 
       {/* ===== 1. Command Center Top Header ===== */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/80 to-slate-900 p-6 md:p-8 border border-indigo-500/20 shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 left-20 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
-
+      <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 p-6 md:p-8 border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 tracking-wide uppercase">
-                <Factory className="w-3.5 h-3.5" /> STEM Production & Sourcing Engine
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 tracking-wide uppercase">
+                <Factory className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> STEM Production & Sourcing Engine
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                <Sparkles className="w-3.5 h-3.5" /> Top 1% Precision Matrix
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Dynamic Sourcing Matrix
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
               Master Kitting & Production Sourcing
             </h1>
-            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Granular tracking across <strong className="text-indigo-300">236+ curriculum items</strong> (Grades 8, 9, 10 & Crates). Monitor warehouse stock, laser cutting queues, in-house chemical aliquoting, and Sirsi branch dispatches.
+            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm leading-relaxed">
+              Granular tracking across <strong className="text-indigo-600 dark:text-indigo-400">236+ curriculum items</strong> (Grades 8, 9, 10 &amp; Crates). Monitor warehouse stock, laser cutting queues, in-house chemical aliquoting, and Sirsi branch dispatches.
             </p>
           </div>
 
           {/* Dynamic Batch Multiplier & Project Context Control Station */}
-          <div className="bg-slate-950/80 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-indigo-500/30 flex flex-col gap-3 min-w-[300px]">
+          <div className="bg-slate-50 dark:bg-slate-950/80 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-col gap-3 min-w-[300px]">
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 mb-1">
-                <Briefcase className="w-3.5 h-3.5 text-indigo-400" /> Active Project Context
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1">
+                <Briefcase className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> Active Project Context
               </label>
               <select
                 value={activeProjectId}
@@ -492,7 +489,7 @@ export default function ProductionCommandCenterTab({
                     setSelectedGrade('ALL');
                   }
                 }}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               >
                 <option value="ALL">🌐 All Projects (Master Matrix)</option>
                 {projectsList.map(p => (
@@ -503,11 +500,11 @@ export default function ProductionCommandCenterTab({
               </select>
             </div>
 
-            <div className="flex items-center justify-between pt-1 border-t border-slate-800">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-indigo-400" /> Batch Production Run
+            <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-800">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Batch Production Run
               </label>
-              <span className="text-xs font-black text-indigo-400 font-mono bg-indigo-500/10 px-2.5 py-0.5 rounded-md border border-indigo-500/20">
+              <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 font-mono bg-indigo-50 dark:bg-indigo-500/10 px-2.5 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-500/20">
                 {batchMultiplier} Sets
               </span>
             </div>
@@ -519,8 +516,8 @@ export default function ProductionCommandCenterTab({
                   onClick={() => handleMultiplierChange(multiplier)}
                   className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     batchMultiplier === multiplier
-                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/25 scale-105'
-                      : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {multiplier}x
@@ -528,68 +525,68 @@ export default function ProductionCommandCenterTab({
               ))}
             </div>
 
-            <div className="flex items-center gap-3 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
-              <span>Total Units to Make: <strong className="text-white font-mono">{batchStats.totalUnitsRequired}</strong></span>
+            <div className="flex items-center gap-3 pt-1 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Total Units to Make: <strong className="text-slate-900 dark:text-white font-mono">{batchStats.totalUnitsRequired}</strong></span>
               <span>•</span>
-              <span>BOM Cost: <strong className="text-emerald-400 font-mono">₹{batchStats.totalEstimatedCost.toLocaleString('en-IN')}</strong></span>
+              <span>BOM Cost: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">₹{batchStats.totalEstimatedCost.toLocaleString('en-IN')}</strong></span>
             </div>
           </div>
         </div>
 
         {/* ===== Live KPI Metric Badges ===== */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-800/80">
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overall Prepped</div>
-            <div className="text-xl font-black text-purple-400 mt-1 flex items-baseline gap-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Overall Prepped</div>
+            <div className="text-xl font-black text-purple-600 dark:text-purple-400 mt-1 flex items-baseline gap-1">
               {batchStats.overallPreppedPercent}%
               <span className="text-[10px] text-slate-400 font-normal">rate</span>
             </div>
-            <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
               <div className="bg-purple-500 h-full rounded-full transition-all" style={{ width: `${batchStats.overallPreppedPercent}%` }} />
             </div>
           </div>
 
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Master Box Packed</div>
-            <div className="text-xl font-black text-emerald-400 mt-1 flex items-baseline gap-1">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Master Box Packed</div>
+            <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 flex items-baseline gap-1">
               {batchStats.overallPackedPercent}%
               <span className="text-[10px] text-slate-400 font-normal">ready</span>
             </div>
-            <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
               <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${batchStats.overallPackedPercent}%` }} />
             </div>
           </div>
 
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Stock Shortages</div>
-            <div className="text-xl font-black text-rose-400 mt-1 flex items-baseline gap-1">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Stock Shortages</div>
+            <div className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1 flex items-baseline gap-1">
               {batchStats.shortageList.length}
               <span className="text-[10px] text-slate-400 font-normal">items</span>
             </div>
             <div className="text-[10px] text-slate-400 mt-1">Requires PO generation</div>
           </div>
 
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">In-House Chem Prep</div>
-            <div className="text-xl font-black text-orange-400 mt-1 flex items-baseline gap-1">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">In-House Chem Prep</div>
+            <div className="text-xl font-black text-orange-600 dark:text-orange-400 mt-1 flex items-baseline gap-1">
               {batchStats.chemicalPrepQueue.length}
               <span className="text-[10px] text-slate-400 font-normal">bottles</span>
             </div>
-            <div className="text-[10px] text-slate-400 mt-1">Aliquots & Droppers</div>
+            <div className="text-[10px] text-slate-400 mt-1">Aliquots &amp; Droppers</div>
           </div>
 
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">FabLab Laser Queue</div>
-            <div className="text-xl font-black text-cyan-400 mt-1 flex items-baseline gap-1">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">FabLab Laser Queue</div>
+            <div className="text-xl font-black text-cyan-600 dark:text-cyan-400 mt-1 flex items-baseline gap-1">
               {batchStats.laserCuttingQueue.reduce((a, b) => a + b.unitsToCut, 0)}
               <span className="text-[10px] text-slate-400 font-normal">parts</span>
             </div>
             <div className="text-[10px] text-slate-400 mt-1">{batchStats.laserCuttingQueue.reduce((a, b) => a + b.estimatedSheetsNeeded, 0)} MDF sheets</div>
           </div>
 
-          <div className="bg-slate-950/50 p-3.5 rounded-2xl border border-slate-800">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sirsi Branch Items</div>
-            <div className="text-xl font-black text-amber-400 mt-1 flex items-baseline gap-1">
+          <div className="bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sirsi Branch Items</div>
+            <div className="text-xl font-black text-amber-600 dark:text-amber-400 mt-1 flex items-baseline gap-1">
               {doubts.filter(d => d.status === 'Open').length}
               <span className="text-[10px] text-slate-400 font-normal">open QA</span>
             </div>
@@ -599,57 +596,57 @@ export default function ProductionCommandCenterTab({
       </div>
 
       {/* ===== 2. Sub-View Navigation Tabs ===== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0 scrollbar-none">
           <button
             onClick={() => setActiveSubView('matrix')}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeSubView === 'matrix'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25'
-                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             <Layers className="w-4 h-4" /> Master Sourcing Matrix ({filteredItems.length})
           </button>
           <button
             onClick={() => setActiveSubView('chemicals')}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeSubView === 'chemicals'
-                ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/25'
-                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            <FlaskConical className="w-4 h-4" /> Chemical Prep & Aliquoting ({batchStats.chemicalPrepQueue.length})
+            <FlaskConical className="w-4 h-4" /> Chemical Prep &amp; Aliquoting ({batchStats.chemicalPrepQueue.length})
           </button>
           <button
             onClick={() => setActiveSubView('laser')}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeSubView === 'laser'
-                ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-500/25'
-                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-cyan-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            <Scissors className="w-4 h-4" /> FabLab & Laser Queue ({batchStats.laserCuttingQueue.length})
+            <Scissors className="w-4 h-4" /> FabLab &amp; Laser Queue ({batchStats.laserCuttingQueue.length})
           </button>
           <button
             onClick={() => setActiveSubView('bagging')}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeSubView === 'bagging'
-                ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25'
-                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            <Package className="w-4 h-4" /> Pouch Bagging & Crating
+            <Package className="w-4 h-4" /> Pouch Bagging &amp; Crating
           </button>
           <button
             onClick={() => setActiveSubView('procurement')}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeSubView === 'procurement'
-                ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/25'
-                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            <Truck className="w-4 h-4" /> Sirsi & Procurement ({doubts.length})
+            <Truck className="w-4 h-4" /> Sirsi &amp; Procurement ({doubts.length})
           </button>
         </div>
 
@@ -657,26 +654,26 @@ export default function ProductionCommandCenterTab({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsDispatchModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/20 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
             title="Export Executive Team Procurement & Production Readiness Dispatch Sheet (Excel / PDF / WhatsApp)"
           >
             <FileSpreadsheet className="w-4 h-4" /> Team Dispatch Sheet
           </button>
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all flex items-center gap-1.5 shadow-md shadow-indigo-600/20 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add Component
           </button>
           <button
             onClick={handleExportCSV}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4" /> Export CSV
           </button>
           <button
             onClick={() => setIsPrintModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Job Cards
           </button>
@@ -687,7 +684,7 @@ export default function ProductionCommandCenterTab({
       {activeSubView === 'matrix' && (
         <div className="space-y-4">
           {/* Filters Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
             {/* Search Input */}
             <div className="lg:col-span-2 relative">
               <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
@@ -696,7 +693,7 @@ export default function ProductionCommandCenterTab({
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search material, code, bin, or notes..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               />
             </div>
 
@@ -705,7 +702,7 @@ export default function ProductionCommandCenterTab({
               <select
                 value={selectedGrade}
                 onChange={e => setSelectedGrade(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               >
                 <option value="ALL">All Grades (8, 9, 10)</option>
                 <option value="Grade 8">Grade 8 (73 items)</option>
@@ -719,7 +716,7 @@ export default function ProductionCommandCenterTab({
               <select
                 value={selectedSourcing}
                 onChange={e => setSelectedSourcing(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               >
                 <option value="ALL">All Sourcing Streams</option>
                 <option value="IN_STOCK">📦 In-Stock (Warehouse)</option>
@@ -735,7 +732,7 @@ export default function ProductionCommandCenterTab({
               <select
                 value={selectedStatus}
                 onChange={e => setSelectedStatus(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="PENDING">Pending</option>
@@ -752,7 +749,7 @@ export default function ProductionCommandCenterTab({
               <select
                 value={selectedCrate}
                 onChange={e => setSelectedCrate(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
               >
                 <option value="ALL">All Crate Levels</option>
                 <option value="ACTIVITY_POUCH">Activity Pouch</option>
@@ -799,15 +796,15 @@ export default function ProductionCommandCenterTab({
           )}
 
           {/* Responsive Data Table */}
-          <div className="bg-slate-900/60 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-800">
+                <thead className="bg-slate-50 dark:bg-slate-950/70 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200/80 dark:border-slate-800">
                   <tr>
                     <th className="p-3 w-10 text-center">
-                      <button onClick={handleSelectAll} className="hover:text-white">
+                      <button onClick={handleSelectAll} className="hover:text-slate-900 dark:hover:text-white cursor-pointer">
                         {selectedItemIds.size === filteredItems.length && filteredItems.length > 0 ? (
-                          <CheckSquare className="w-4 h-4 text-indigo-400" />
+                          <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                         ) : (
                           <Square className="w-4 h-4" />
                         )}
@@ -815,7 +812,7 @@ export default function ProductionCommandCenterTab({
                     </th>
                     <th className="p-3 w-12 text-center">Image</th>
                     <th className="p-3">Activity / Code</th>
-                    <th className="p-3">Material & Prep Spec</th>
+                    <th className="p-3">Material &amp; Prep Spec</th>
                     <th className="p-3">Sourcing Channel</th>
                     <th className="p-3">Pouch / Crate</th>
                     <th className="p-3">Storage Bin</th>
@@ -824,7 +821,7 @@ export default function ProductionCommandCenterTab({
                     <th className="p-3 text-center">Action / Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 text-slate-300 font-medium">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-800 dark:text-slate-200 font-medium">
                   {filteredItems.map(item => {
                     const required = item.quantityPerKit * batchMultiplier;
                     const isShortage = required > item.currentStock;
@@ -833,16 +830,16 @@ export default function ProductionCommandCenterTab({
                     return (
                       <tr
                         key={item.id}
-                        className={`hover:bg-slate-800/40 transition-colors ${
-                          isSelected ? 'bg-indigo-950/30' : ''
+                        className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${
+                          isSelected ? 'bg-indigo-50/60 dark:bg-indigo-950/30' : ''
                         }`}
                       >
                         <td className="p-3 text-center">
-                          <button onClick={() => toggleItemSelection(item.id)} className="hover:text-white">
+                          <button onClick={() => toggleItemSelection(item.id)} className="hover:text-slate-900 dark:hover:text-white cursor-pointer">
                             {isSelected ? (
-                              <CheckSquare className="w-4 h-4 text-indigo-400" />
+                              <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                             ) : (
-                              <Square className="w-4 h-4 text-slate-500" />
+                              <Square className="w-4 h-4 text-slate-400" />
                             )}
                           </button>
                         </td>
@@ -853,7 +850,7 @@ export default function ProductionCommandCenterTab({
                             type="button"
                             onClick={() => setPreviewProductionItem(item)}
                             title="Click to zoom preview & launch Image Studio"
-                            className="w-10 h-10 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 hover:border-indigo-500 transition-all cursor-pointer group relative inline-block"
+                            className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-950 hover:border-indigo-500 transition-all cursor-pointer group relative inline-block"
                           >
                             <ItemImage
                               src={item.imageUrl}
@@ -861,36 +858,36 @@ export default function ProductionCommandCenterTab({
                               category={item.pouchCategory}
                               className="w-full h-full object-cover group-hover:scale-110 transition-transform"
                             />
-                            <div className="absolute inset-0 bg-indigo-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                              <ZoomIn className="w-3.5 h-3.5 text-indigo-300" />
+                            <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                              <ZoomIn className="w-3.5 h-3.5 text-white" />
                             </div>
                           </button>
                         </td>
 
                         {/* Activity */}
                         <td className="p-3">
-                          <div className="font-bold text-white flex items-center gap-1.5">
-                            <span className="font-mono text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded text-[11px] border border-indigo-500/20">
+                          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <span className="font-mono text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-1.5 py-0.5 rounded text-[11px] border border-indigo-200/80 dark:border-indigo-500/20">
                               {item.activityCode}
                             </span>
-                            <span className="text-[10px] text-slate-400 font-normal">({item.grade})</span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">({item.grade})</span>
                           </div>
-                          <div className="text-[11px] text-slate-300 truncate max-w-[200px] mt-0.5" title={item.activityName}>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[200px] mt-0.5" title={item.activityName}>
                             {item.activityName}
                           </div>
                         </td>
 
                         {/* Material & Prep Spec */}
                         <td className="p-3">
-                          <div className="font-bold text-slate-100 flex items-center gap-1.5">
+                          <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                             {item.materialName}
                             {item.branchOrigin === 'SIRSI_BRANCH' && (
-                              <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1 rounded border border-amber-500/30">
+                              <span className="text-[9px] bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1 rounded border border-amber-200 dark:border-amber-500/30">
                                 Sirsi Pending
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-purple-300/80 font-mono mt-0.5">
+                          <div className="text-[11px] text-purple-700 dark:text-purple-300 font-mono mt-0.5">
                             {item.prepSpecification}
                           </div>
                         </td>
@@ -906,14 +903,14 @@ export default function ProductionCommandCenterTab({
 
                         {/* Shelf Bin */}
                         <td className="p-3">
-                          <div className="text-[11px] font-mono text-amber-300/90 flex items-center gap-1">
+                          <div className="text-[11px] font-mono text-amber-800 dark:text-amber-300 flex items-center gap-1">
                             📍 {item.warehouseBin}
                           </div>
                         </td>
 
                         {/* Batch Qty */}
                         <td className="p-3 text-right font-mono">
-                          <div className="font-bold text-white text-sm">
+                          <div className="font-bold text-slate-900 dark:text-white text-sm">
                             {required} <span className="text-[10px] text-slate-400">{item.unit}</span>
                           </div>
                           <div className="text-[10px] text-slate-400">
@@ -924,11 +921,11 @@ export default function ProductionCommandCenterTab({
                         {/* Stock Status */}
                         <td className="p-3 text-center">
                           {isShortage ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
                               <AlertTriangle className="w-3 h-3" /> Short: {required - item.currentStock}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">
                               <ShieldCheck className="w-3 h-3" /> In Stock ({item.currentStock})
                             </span>
                           )}
@@ -938,7 +935,7 @@ export default function ProductionCommandCenterTab({
                         <td className="p-3 text-center">
                           <button
                             onClick={() => handleStatusToggle(item)}
-                            className="hover:scale-105 transition-transform"
+                            className="hover:scale-105 transition-transform cursor-pointer"
                             title="Click to advance status"
                           >
                             {getStatusBadge(item.status)}

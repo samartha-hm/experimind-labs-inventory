@@ -67,22 +67,7 @@ export const useCustomerStore = create<CustomerState>((set) => ({
       role: profileData.role || 'Science / Math Teacher',
       organization: profileData.organization || '',
       gstin: profileData.gstin || '',
-      addresses: profileData.addresses && profileData.addresses.length > 0
-        ? profileData.addresses
-        : [
-            {
-              id: 'addr-default',
-              name: profileData.name || 'Central STEM Laboratory',
-              phone: profileData.phone || '+91 9876543210',
-              line1: 'Experiential STEM Labs & Innovation Wing',
-              line2: 'Electronics City Phase 1',
-              city: 'Bengaluru',
-              state: 'Karnataka',
-              pincode: '560100',
-              type: 'School / Institution Lab',
-              isDefault: true,
-            },
-          ],
+      addresses: profileData.addresses || [],
     };
 
     try {

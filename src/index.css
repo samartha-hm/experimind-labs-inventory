@@ -307,3 +307,20 @@ html:not(.dark) select:not([class*="text-"]) {
 .animate-laserSweep {
   animation: laserSweep 2.2s ease-in-out infinite;
 }
+
+@layer base {
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid #818cf8;
+    outline-offset: 3px;
+  }
+  :where(button, select, summary, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

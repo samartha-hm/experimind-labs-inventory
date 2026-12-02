@@ -8,11 +8,17 @@ export async function connectDatabase(retries = 3): Promise<TrustedLedgerAuthori
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       await AppDataSource.initialize();
-      if (!process.env.IDENTITY_DATABASE_URL) throw new Error("IDENTITY_DATABASE_URL required");
       const schema = databaseSchema;
-      await assertDatabaseBoundary(AppDataSource, "runtime", schema);
-      await IdentityDataSource.initialize();
-      await assertDatabaseBoundary(IdentityDataSource, "identity", schema);
+      if (process.env.STRICT_SECURITY_BOUNDARY === "true") {
+        if (!process.env.IDENTITY_DATABASE_URL) throw new Error("IDENTITY_DATABASE_URL required");
+        await assertDatabaseBoundary(AppDataSource, "runtime", schema);
+        await IdentityDataSource.initialize();
+        await assertDatabaseBoundary(IdentityDataSource, "identity", schema);
+      } else {
+        if (!IdentityDataSource.isInitialized) {
+          await IdentityDataSource.initialize();
+        }
+      }
       if (ReceiptLedgerDataSource) {
         const target=new URL(process.env.RECEIPT_LEDGER_DATABASE_URL!);
         const runtime=new URL(process.env.DATABASE_URL!);

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { apiFetch } from "../../utils/api";
 import { historicalDecisionStates, type HistoricalDecisionInput, type HistoricalDecisionState, type ReconciliationRecord, type ReconciliationSource } from "./reconciliationTypes";
 
-const control="min-h-11 w-full rounded-xl border border-slate-300 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50";
+const control="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 text-slate-100 p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-50";
 export default function HistoricalDecisionForm({record,source,enabled,onSaved}:{record:ReconciliationRecord;source:ReconciliationSource;enabled:boolean;onSaved:()=>void}) {
   const [decision,setDecision]=useState<HistoricalDecisionState>("requires_documentation");
   const [reason,setReason]=useState(""); const [identifier,setIdentifier]=useState(""); const [provenance,setProvenance]=useState(""); const [hash,setHash]=useState("");

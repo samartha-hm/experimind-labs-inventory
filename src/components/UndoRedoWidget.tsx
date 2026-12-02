@@ -40,13 +40,13 @@ export default function UndoRedoWidget() {
     isProcessing
   } = useUndoRedo();
 
-  // Collapsed / Side Arrow Mode State
+  // Collapsed / Side Arrow Mode State (default to collapsed so it never blocks the workspace)
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(COLLAPSE_KEY);
-      return saved === 'true';
+      return saved !== null ? saved === 'true' : true;
     } catch (_) {
-      return false;
+      return true;
     }
   });
 
@@ -110,6 +110,11 @@ export default function UndoRedoWidget() {
     await undoBatch(ids);
     setSelectedActionIds(new Set());
   };
+
+  // If there is no history to undo or redo, stay completely invisible so the workspace is clean and uncluttered
+  if (past.length === 0 && future.length === 0 && !isConsoleOpen) {
+    return null;
+  }
 
   return (
     <>

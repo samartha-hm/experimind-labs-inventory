@@ -12,8 +12,8 @@ import DeliveryPanel from "../delivery/DeliveryPanel";
 import ProjectAttachmentsPanel from "./ProjectAttachmentsPanel";
 import RequirementApprovalPanel from "./RequirementApprovalPanel";
 
-const input = "min-h-11 w-full rounded-xl border border-slate-300 bg-transparent p-3";
-const button = "min-h-11 rounded-xl border border-slate-300 px-4 py-3 disabled:opacity-40";
+const input = "min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const button = "min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-4 py-3 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition cursor-pointer";
 const empty = (): PlanningContent => ({ name: "", client: "", notes: "", commercial_links: [], overrides: {}, sites: [] });
 const header = (view: PlanningView): PlanningContent => { const { id: _id, revision: _r, updated_at: _t, ...content } = view; return content; };
 export default function ProjectPlanningTab() {
@@ -67,7 +67,7 @@ export default function ProjectPlanningTab() {
     setContent({ ...content, sites, overrides: Object.fromEntries(Object.entries(content.overrides).filter(([id]) => selected.has(id))) });
   }
   const selectedVersions = versions.filter(v => content?.sites.some(s => s.selections.some(k => k.version_id === v.id)));
-  return <section className="space-y-6">
+  return <section className="space-y-6 text-slate-900 dark:text-slate-100">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Project requirement planning</h1><p className="text-sm text-slate-500">Save school allocations, calculate demand and explicitly approve the saved revision. Inventory and execution require their own verified evidence.</p></div>
       {!content && canWrite && <button className={button} disabled={busy || loading || !!loadError} onClick={() => { setSaved(undefined); setContent(empty()); }}>Create project</button>}
     </div>

@@ -6,8 +6,8 @@ import { requireTenant } from "../../middleware/tenant.ts";
 const router = Router();
 const userService = new UserService();
 
-// GET /api/v1/users (Admin only)
-router.get("/", requireTenant, requireRole("admin"), async (req, res) => {
+// GET /api/v1/users (Admin & Staff)
+router.get("/", requireTenant, requireRole("admin", "staff"), async (req, res) => {
   try {
     const orgId = (req as any).orgId;
     const users = await userService.listUsers(orgId);

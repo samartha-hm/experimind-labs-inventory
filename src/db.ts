@@ -146,12 +146,13 @@ export const AppDataSource = new DataSource({
   subscribers: [],
 });
 
-// Separate credentials; missing identity credentials fail at server startup, never fall back.
+// Separate credentials; if IDENTITY_DATABASE_URL is provided use it, otherwise fall back to databaseUrl
+const identityDbUrl = process.env.IDENTITY_DATABASE_URL || env.databaseUrl;
 export const IdentityDataSource = new DataSource({
   ...AppDataSource.options as Extract<import("typeorm").DataSourceOptions, { type: "postgres" }>,
-  url: process.env.IDENTITY_DATABASE_URL,
+  url: identityDbUrl,
   logging: false,
-  ssl: process.env.IDENTITY_DATABASE_URL && ["localhost","127.0.0.1"].includes(new URL(process.env.IDENTITY_DATABASE_URL).hostname)
+  ssl: identityDbUrl && ["localhost","127.0.0.1"].includes(new URL(identityDbUrl).hostname)
     ? false : { rejectUnauthorized: true },
   extra: { max: 5, connectionTimeoutMillis: 5000, options: `-c search_path=pg_catalog,${databaseSchema},pg_temp` },
 });

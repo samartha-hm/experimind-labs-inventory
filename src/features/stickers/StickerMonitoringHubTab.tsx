@@ -221,7 +221,7 @@ export default function StickerMonitoringHubTab({
   };
 
   return (
-    <div className="space-y-6 pb-12 animate-fade-in text-slate-100">
+    <div className="space-y-6 pb-12 animate-fade-in text-slate-900 dark:text-slate-100">
       {/* 3-Stage STEM Production Lifecycle Stepper & Architecture Guide */}
       <ProductionLifecycleRibbon
         currentStage={3}
@@ -236,24 +236,23 @@ export default function StickerMonitoringHubTab({
       />
 
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-indigo-500/20 p-6 shadow-2xl">
-        <div className="absolute -right-10 -top-10 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-indigo-500/20 border border-indigo-500/40 rounded-xl text-indigo-300 shadow-inner">
+              <div className="p-3 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 rounded-2xl text-indigo-600 dark:text-indigo-400 shadow-xs">
                 <Tag className="w-7 h-7" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-black tracking-tight text-white">
-                    Sticker & Label Lifecycle Monitor
+                  <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+                    Sticker &amp; Label Lifecycle Monitor
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                     3-Tier Verification
                   </span>
                 </div>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   Monitor all required Activity Pack, Chapter Box, and Component labels from Print Queue to Physical Affixing.
                 </p>
               </div>
@@ -261,18 +260,21 @@ export default function StickerMonitoringHubTab({
           </div>
 
           {/* Project Context Switcher */}
-          <div className="flex items-center gap-3 bg-slate-950/80 p-2.5 rounded-xl border border-slate-800 shadow-lg">
-            <FolderKanban className="w-5 h-5 text-indigo-400" />
+          <div className="flex items-center gap-3 bg-slate-50 dark:bg-slate-950/80 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <FolderKanban className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <div className="text-xs">
-              <span className="text-slate-400 block font-medium">Active Project:</span>
+              <label htmlFor="sticker-active-project-select" className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">
+                Active Project
+              </label>
               <select
+                id="sticker-active-project-select"
                 value={selectedProjectId}
                 onChange={(e) => handleProjectChange(e.target.value)}
-                aria-label="Select Project"
-                className="bg-transparent font-bold text-white outline-none cursor-pointer text-sm"
+                aria-label="Select Active Project"
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs font-bold !text-slate-900 dark:!text-white outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500/20"
               >
                 {projects.map(p => (
-                  <option key={p.id} value={p.id} className="bg-slate-900 text-white">
+                  <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
                     {p.code} — {p.name}
                   </option>
                 ))}
@@ -284,29 +286,29 @@ export default function StickerMonitoringHubTab({
 
       {/* Top 4 KPI Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-lg backdrop-blur-md">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider">Total Stickers Required</span>
-            <Tag className="w-4 h-4 text-indigo-400" />
+            <Tag className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           </div>
-          <div className="text-3xl font-black text-white">{summary.totalRequired}</div>
-          <div className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+          <div className="text-3xl font-black text-slate-900 dark:text-white">{summary.totalRequired}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
             <span>Box: {summary.tierBreakdown.BOX_CRATE.total}</span> •
             <span>Pouch: {summary.tierBreakdown.ACTIVITY_POUCH.total}</span> •
             <span>Item: {summary.tierBreakdown.COMPONENT_ITEM.total}</span>
           </div>
         </div>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-lg backdrop-blur-md">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider">Print Queue Status</span>
-            <Printer className="w-4 h-4 text-amber-400" />
+            <Printer className="w-4 h-4 text-amber-500" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-amber-400">{summary.printedCount}</span>
-            <span className="text-xs text-slate-400 font-bold">/ {summary.totalRequired} ({summary.overallPrintedPercentage}%)</span>
+            <span className="text-3xl font-black text-amber-600 dark:text-amber-400">{summary.printedCount}</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">/ {summary.totalRequired} ({summary.overallPrintedPercentage}%)</span>
           </div>
-          <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-amber-500 h-full rounded-full transition-all duration-500"
               style={{ width: `${summary.overallPrintedPercentage}%` }}
@@ -314,16 +316,16 @@ export default function StickerMonitoringHubTab({
           </div>
         </div>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-lg backdrop-blur-md">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Physical Affixed & Verified</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Physical Affixed &amp; Verified</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-emerald-400">{summary.affixedCount}</span>
-            <span className="text-xs text-slate-400 font-bold">/ {summary.totalRequired} ({summary.overallAffixedPercentage}%)</span>
+            <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">{summary.affixedCount}</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">/ {summary.totalRequired} ({summary.overallAffixedPercentage}%)</span>
           </div>
-          <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-emerald-500 h-full rounded-full transition-all duration-500"
               style={{ width: `${summary.overallAffixedPercentage}%` }}
@@ -331,13 +333,13 @@ export default function StickerMonitoringHubTab({
           </div>
         </div>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 shadow-lg backdrop-blur-md">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider">Pending Affixing</span>
-            <Clock className="w-4 h-4 text-rose-400" />
+            <Clock className="w-4 h-4 text-rose-500" />
           </div>
-          <div className="text-3xl font-black text-rose-400">{summary.totalRequired - summary.affixedCount}</div>
-          <div className="text-xs text-slate-400 mt-1">
+          <div className="text-3xl font-black text-rose-600 dark:text-rose-400">{summary.totalRequired - summary.affixedCount}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {summary.queuedCount} unprinted • {summary.printedCount - summary.affixedCount} printed awaiting placement
           </div>
         </div>
@@ -347,11 +349,11 @@ export default function StickerMonitoringHubTab({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Box className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-base font-bold text-white">Chapter-to-Box Grouping & Packing Progress</h2>
+            <Box className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Chapter-to-Box Grouping &amp; Packing Progress</h2>
           </div>
-          <span className="text-xs text-slate-400">
-            {boxMappings.length} Configured Boxes & Master Crate
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {boxMappings.length} Configured Boxes &amp; Master Crate
           </span>
         </div>
 
@@ -362,33 +364,33 @@ export default function StickerMonitoringHubTab({
               <button
                 key={box.boxId}
                 onClick={() => setSelectedBoxId(isSelected ? 'ALL' : box.boxId)}
-                className={`text-left p-4 rounded-xl border transition-all duration-200 flex flex-col justify-between ${
+                className={`text-left p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer ${
                   isSelected
-                    ? 'bg-indigo-950/60 border-indigo-500 shadow-lg shadow-indigo-950/40 ring-1 ring-indigo-500'
-                    : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                    ? 'bg-indigo-50/70 dark:bg-indigo-950/60 border-indigo-500 shadow-sm ring-1 ring-indigo-500'
+                    : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-xs font-black px-2 py-0.5 rounded bg-slate-800 text-indigo-300 border border-slate-700">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 border border-slate-200 dark:border-slate-700">
                       Box {box.boxNumber}
                     </span>
-                    <span className="text-xs font-bold text-slate-400">{box.grade}</span>
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{box.grade}</span>
                   </div>
-                  <h3 className="text-sm font-bold text-white line-clamp-1">{box.boxName}</h3>
-                  <p className="text-xs text-slate-400 mt-1 line-clamp-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">{box.boxName}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                     {DEFAULT_CHAPTER_BOX_MAPPINGS.find(m => m.boxId === box.boxId)?.description}
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-1.5">
+                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-400 font-medium">Stickers Affixed:</span>
-                    <span className="font-bold text-emerald-400">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium">Stickers Affixed:</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
                       {box.affixedCount} / {box.totalStickers} ({box.affixedPercentage}%)
                     </span>
                   </div>
-                  <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
                     <div
                       className="bg-emerald-500 h-full rounded-full transition-all duration-300"
                       style={{ width: `${box.affixedPercentage}%` }}
@@ -402,32 +404,32 @@ export default function StickerMonitoringHubTab({
       </div>
 
       {/* Main Operations Matrix & Filter Controls */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-4">
         {/* Filter Toolbar */}
-        <div className="flex flex-col md:flex-row gap-3 items-center justify-between pb-4 border-b border-slate-800">
+        <div className="flex flex-col md:flex-row gap-3 items-center justify-between pb-4 border-b border-slate-200/80 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {/* Tier Filters */}
-            <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-950 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs">
               <button
                 onClick={() => setSelectedTier('ALL')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                  selectedTier === 'ALL' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                  selectedTier === 'ALL' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 All Tiers
               </button>
               <button
                 onClick={() => setSelectedTier('BOX_CRATE')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-                  selectedTier === 'BOX_CRATE' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  selectedTier === 'BOX_CRATE' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Box className="w-3.5 h-3.5" /> Box ({summary.tierBreakdown.BOX_CRATE.total})
               </button>
               <button
                 onClick={() => setSelectedTier('ACTIVITY_POUCH')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-                  selectedTier === 'ACTIVITY_POUCH' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  selectedTier === 'ACTIVITY_POUCH' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Package className="w-3.5 h-3.5" /> Activity Pack ({summary.tierBreakdown.ACTIVITY_POUCH.total})
@@ -512,29 +514,29 @@ export default function StickerMonitoringHubTab({
         )}
 
         {/* Table of Stickers */}
-        <nav aria-label="Sticker pages" className="flex items-center gap-3 py-3">
-          <button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous stickers</button>
+        <nav aria-label="Sticker pages" className="flex items-center gap-3 py-3 text-xs text-slate-600 dark:text-slate-400">
+          <button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40">Previous</button>
           <span aria-live="polite">Page {currentPage + 1} of {pageCount} · {filteredStickers.length} stickers</span>
-          <button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next stickers</button>
+          <button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 disabled:opacity-40">Next</button>
         </nav>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider">
+              <tr className="border-b border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
                 <th className="py-3 px-3 w-10">
                   <button
                     onClick={handleSelectAllFiltered}
-                    className="text-slate-400 hover:text-white"
+                    className="text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   >
                     {selectedStickerIds.size === filteredStickers.length && filteredStickers.length > 0 ? (
-                      <CheckSquare className="w-4 h-4 text-indigo-400" />
+                      <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     ) : (
                       <Square className="w-4 h-4" />
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-3">Tier & ID</th>
-                <th className="py-3 px-3">Label Title & Details</th>
+                <th className="py-3 px-3">Tier &amp; ID</th>
+                <th className="py-3 px-3">Label Title &amp; Details</th>
                 <th className="py-3 px-3">Box / Placement</th>
                 <th className="py-3 px-3">Dimensions</th>
                 <th className="py-3 px-3">Lifecycle Status</th>
@@ -542,23 +544,23 @@ export default function StickerMonitoringHubTab({
                 <th className="py-3 px-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-medium">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-slate-800 dark:text-slate-200">
               {visibleStickers.map((sticker) => {
                 const isSelected = selectedStickerIds.has(sticker.id);
                 return (
                   <tr
                     key={sticker.id}
-                    className={`hover:bg-slate-800/40 transition-colors ${
-                      isSelected ? 'bg-indigo-950/30' : ''
+                    className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${
+                      isSelected ? 'bg-indigo-50/60 dark:bg-indigo-950/30' : ''
                     }`}
                   >
                     <td className="py-3 px-3">
                       <button
                         onClick={() => handleToggleSelect(sticker.id)}
-                        className="text-slate-400 hover:text-white"
+                        className="text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                       >
                         {isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-indigo-400" />
+                          <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                         ) : (
                           <Square className="w-4 h-4" />
                         )}
@@ -569,35 +571,35 @@ export default function StickerMonitoringHubTab({
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
                         {sticker.tier === 'BOX_CRATE' && (
-                          <span className="p-1.5 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                          <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                             <Box className="w-3.5 h-3.5" />
                           </span>
                         )}
                         {sticker.tier === 'ACTIVITY_POUCH' && (
-                          <span className="p-1.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                          <span className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30">
                             <Package className="w-3.5 h-3.5" />
                           </span>
                         )}
                         {sticker.tier === 'COMPONENT_ITEM' && (
-                          <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
                             <Tag className="w-3.5 h-3.5" />
                           </span>
                         )}
                         <div>
                           <span className="font-mono text-[10px] text-slate-400 block">{sticker.id}</span>
-                          <span className="text-[11px] font-bold text-slate-300">{sticker.tier.replace('_', ' ')}</span>
+                          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">{sticker.tier.replace('_', ' ')}</span>
                         </div>
                       </div>
                     </td>
 
                     {/* Label Title & Details */}
                     <td className="py-3 px-3">
-                      <div className="font-bold text-white text-xs">{sticker.labelTitle}</div>
-                      <div className="text-[11px] text-slate-400 line-clamp-1">{sticker.subtitle}</div>
+                      <div className="font-bold text-slate-900 dark:text-white text-xs">{sticker.labelTitle}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{sticker.subtitle}</div>
                       {sticker.hazardBadges && sticker.hazardBadges.length > 0 && (
                         <div className="flex gap-1 mt-1">
                           {sticker.hazardBadges.map((h, i) => (
-                            <span key={i} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            <span key={i} className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">
                               ⚠️ {h}
                             </span>
                           ))}

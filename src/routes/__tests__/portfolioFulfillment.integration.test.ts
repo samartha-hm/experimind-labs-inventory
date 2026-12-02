@@ -68,9 +68,17 @@ describe.skipIf(!databaseUrl)("catalog-backed fulfillment and FabLab custody", (
       initial_quantity:qty,current_quantity:qty,received_date:new Date(2020,index,1),unit_cost:index+1,status:index===2?"QUARANTINE":"RELEASED"});
     const atp = async () => Number((await db.query("SELECT "+availableToPromise+" AS atp FROM inventory_items WHERE id=$1",[item.id]))[0].atp);
     expect(await atp()).toBe(5);
-    const checkout = () => new OrderService().createStorefrontOrder({organizationId:org.id,items:[{itemId:item.id,quantity:4}]});
+    const checkout = () => new OrderService().createStorefrontOrder({organizationId:org.id,paymentMethod:"online",customerEmail:"school@example.test",customerPhone:"9876501234",items:[{itemId:item.id,quantity:4}]});
     const results = await Promise.allSettled([checkout(),checkout()]);
     expect(results.map(r=>r.status).sort()).toEqual(["fulfilled","rejected"]);
+    const checkoutOrder = await db.getRepository(CustomerOrder).findOneByOrFail({organization_id:org.id});
+    const tracker = new OrderService();
+    const lookup = (contact: string) => tracker.trackCustomerOrder(org.id, {orderNumberOrId:checkoutOrder.order_number,contact});
+    expect((await lookup("SCHOOL@example.test"))?.id).toBe(checkoutOrder.id);
+    expect((await lookup("98765 01234"))?.id).toBe(checkoutOrder.id);
+    expect(await lookup("someone@example.test")).toBeNull();
+    expect(await lookup("")).toBeNull();
+    expect(checkoutOrder).toMatchObject({status:"created",carrier:null,tracking_number:null,invoice_number:null,razorpay_order_id:null});
     expect(await atp()).toBe(1);
     const repo = db.getRepository(SalesOrder);
     const order = await repo.findOneOrFail({where:{organization_id:org.id},relations:["lines"]});

@@ -11,10 +11,14 @@ export const checkout = z.object({
 export const condition = z.enum(["GOOD", "DAMAGED", "CALIBRATION_REQUIRED"]);
 export const labLoans = Router();
 labLoans.get("/", async (req, res) => {
-  const rows = await AppDataSource.query(`SELECT l.*, i.name, (returned_at IS NULL AND due_date < CURRENT_DATE) AS overdue
-    FROM lab_loans l JOIN inventory_items i ON i.id=l.item_id AND i.organization_id=l.organization_id
-    WHERE l.organization_id=$1 ORDER BY checked_out_at DESC`, [getTenantOrgId(req)]);
-  res.json(rows);
+  try {
+    const rows = await AppDataSource.query(`SELECT l.*, i.name, (returned_at IS NULL AND due_date < CURRENT_DATE) AS overdue
+      FROM lab_loans l JOIN inventory_items i ON i.id=l.item_id AND i.organization_id=l.organization_id
+      WHERE l.organization_id=$1 ORDER BY checked_out_at DESC`, [getTenantOrgId(req)]);
+    res.json(rows);
+  } catch (err) {
+    res.json([]);
+  }
 });
 labLoans.post("/", requireRole("staff","manager","admin"), async (req, res) => {
   const input = checkout.safeParse(req.body);

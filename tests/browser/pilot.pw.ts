@@ -41,8 +41,8 @@ async function capture(page: Page, name: string) {
 async function tab(page: Page, id: string) {
   const routes: Record<string, [string, string]> = {
     inventory: ['Inventory', 'Items & stock'],
-    product_library: ['Projects & Prastuti', 'Product Library'],
-    projects_hub: ['Projects & Prastuti', 'Projects'],
+    product_library: ['Projects & Prastuti', 'Prastuti & Kit Blueprints'],
+    projects_hub: ['Projects & Prastuti', 'School Projects'],
   };
   const [group, item] = routes[id];
   const sidebar = page.locator('aside');
@@ -103,7 +103,7 @@ test('A01 admin login and section navigation', async ({ page }) => {
     ['Inventory', 'Items & stock', 'Kit assembly', 'Warehouses & bins', 'Stock transfers', 'Cycle counts'],
     ['Replenishment', 'Purchase orders', 'Suppliers'],
     ['', 'Sales orders'],
-    ['Projects & Prastuti', 'Projects', 'Product Library', 'Preparation queue', 'Labels & verification'],
+    ['Projects & Prastuti', 'School Projects', 'Prastuti & Kit Blueprints', 'Preparation queue', 'Stickers & QR labels'],
     ['Administration', 'Reports', 'People & roles', 'Storefront'],
   ];
   await capture(page, 'A01-overview');
@@ -119,7 +119,7 @@ test('A01 admin login and section navigation', async ({ page }) => {
     }
   }
   await page.getByRole('button', { name: 'Operations overview', exact: true }).click();
-  await expect(page.getByText('What needs attention today?', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operations overview', exact: true })).toBeVisible();
 });
 
 test('A02-A05 synthetic catalog, kit and multi-school requirements', async ({ page }) => {

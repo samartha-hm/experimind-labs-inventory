@@ -51,7 +51,7 @@ import { useData } from '@/src/DataContext';
 import { useToast } from '@/src/contexts/ToastContext';
 import SmartSelect from '@/src/shared/components/SmartSelect';
 import EmptyState from '@/src/shared/components/EmptyState';
-import ResponsiveDataView from '@/src/components/common/ResponsiveDataView';
+import ResponsiveDataView, { formatUnitCost } from '@/src/components/common/ResponsiveDataView';
 import { STEM_PRESET_IMAGES, getItemThumbnailUrl } from '@/src/utils/itemThumbnailHelper';
 import { MASTER_PRODUCTION_ITEMS } from '@/src/data/productionDataset';
 
@@ -87,7 +87,20 @@ export default function InventoryTab({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedLocation, setSelectedLocation] = useState<string>('All');
   const [sortKey, setSortKey] = useState<string>('name-asc');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('table');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('erp_catalog_view_mode');
+      if (saved === 'grid' || saved === 'table') return saved;
+    }
+    return 'grid';
+  });
+
+  const handleSetViewMode = (mode: 'grid' | 'table') => {
+    setViewMode(mode);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('erp_catalog_view_mode', mode);
+    }
+  };
   const [drawerItem, setDrawerItem] = useState<InventoryItem | null>(null);
 
   // Component Inspector: Kits that depend on this component
@@ -107,6 +120,7 @@ export default function InventoryTab({
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState<string>('');
   const [newStock, setNewStock] = useState('0');
+  const [newUnitPrice, setNewUnitPrice] = useState('0');
   const [newUnit, setNewUnit] = useState('pcs');
   const [newThreshold, setNewThreshold] = useState('10');
   const [newBinLocation, setNewBinLocation] = useState('');
@@ -186,6 +200,7 @@ export default function InventoryTab({
     if (sug.unit) setNewUnit(sug.unit);
     if (sug.bin) setNewBinLocation(sug.bin);
     if (sug.threshold) setNewThreshold(sug.threshold.toString());
+    if (sug.unitCost) setNewUnitPrice(sug.unitCost.toString());
     if (!newImageUrl && !newImageFile) {
       setNewImageUrl(getItemThumbnailUrl({ name: sug.name, category: sug.category }));
     }
@@ -327,6 +342,7 @@ export default function InventoryTab({
       category: newCategory.trim() || 'Uncategorized',
       stockQty: parseInt(newStock) || 0,
       unit: newUnit.trim() || 'pcs',
+      basePrice: parseFloat(newUnitPrice) || 0,
       threshold: parseInt(newThreshold) || 10,
       binLocation: newBinLocation.trim() || undefined,
       assignedKitName: newAssignedKitName.trim() || undefined,
@@ -338,6 +354,7 @@ export default function InventoryTab({
     setNewName('');
     setNewCategory('');
     setNewStock('0');
+    setNewUnitPrice('0');
     setNewUnit('pcs');
     setNewThreshold('10');
     setNewBinLocation('');
@@ -390,25 +407,25 @@ export default function InventoryTab({
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
           <div className="bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700 flex items-center gap-1">
             <button
-              onClick={() => setViewMode('grid')}
+              onClick={() => handleSetViewMode('grid')}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'grid'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-700'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title="Grid Cards"
+              title="Grid Cards Showcase"
             >
               <LayoutGrid className="w-4 h-4" />
               <span className="hidden sm:inline">Cards</span>
             </button>
             <button
-              onClick={() => setViewMode('table')}
+              onClick={() => handleSetViewMode('table')}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 viewMode === 'table'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs border border-slate-200/60 dark:border-slate-700'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title="Compact Table"
+              title="Full Data Table"
             >
               <List className="w-4 h-4" />
               <span className="hidden sm:inline">Table</span>
@@ -820,6 +837,19 @@ export default function InventoryTab({
                   />
                 </div>
 
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Unit Cost / Price (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={newUnitPrice}
+                    onChange={(e) => setNewUnitPrice(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
                 <div className="lg:col-span-2">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
                     <LinkIcon className="w-3 h-3 text-slate-400" /> Web Image URL (Optional)
@@ -918,18 +948,12 @@ export default function InventoryTab({
                   }}
                   title="Click to zoom image and specifications"
                 >
-                  {item.imageUrl ? (
-                    <ItemImage
-                      src={item.imageUrl}
-                      alt={item.name}
-                      category={item.category}
-                      className="w-full h-full object-contain filter drop-shadow-sm group-hover/img:scale-108 transition-transform duration-300"
-                    />
-                  ) : isCommon ? (
-                    <InfinityIcon className="w-12 h-12 text-indigo-600 dark:text-indigo-400 opacity-80" />
-                  ) : (
-                    <Box className="w-12 h-12 text-indigo-500/70 dark:text-indigo-400/60" />
-                  )}
+                  <ItemImage
+                    src={item.imageUrl}
+                    alt={item.name}
+                    category={item.category}
+                    className="w-full h-full object-contain filter drop-shadow-sm group-hover/img:scale-108 transition-transform duration-300"
+                  />
 
                   {/* Hover Zoom Indicator */}
                   <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
@@ -983,7 +1007,7 @@ export default function InventoryTab({
                       title="Click to relocate to a different warehouse bin"
                     >
                       <MapPin className="w-3 h-3 text-amber-600" />
-                      <span>{item.binLocation || 'Rack - Shelf 1'}</span>
+                      <span>{item.binLocation || 'Unassigned'}</span>
                     </button>
                   </div>
 
@@ -1031,7 +1055,7 @@ export default function InventoryTab({
                           className={`h-full rounded-full transition-all duration-300 ${
                             isZero ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500'
                           }`}
-                          style={{ width: `${Math.max(5, progressPct)}%` }}
+                          style={{ width: `${Math.max(0, progressPct)}%` }}
                         />
                       </div>
                     </div>
@@ -1042,7 +1066,7 @@ export default function InventoryTab({
                     <div>
                       <span className="text-[9px] font-bold text-slate-400 uppercase block">Unit Cost</span>
                       <div className="text-sm font-black text-slate-900 dark:text-white font-mono">
-                        ₹{Number(item.unitCost ?? item.basePrice ?? 0).toFixed(2)}
+                        {formatUnitCost(item.unitCost)}
                       </div>
                     </div>
 
@@ -1097,9 +1121,48 @@ export default function InventoryTab({
               footprint: item.package_footprint || (item as any).packageFootprint || 'N/A',
               totalQuantity: item.stockQty,
               reservedQuantity: (item as any).reservedQuantity || (item as any).reserved_quantity || 0,
-              unitCostMac: Number(item.unitCost ?? item.basePrice ?? 0),
-              locationPath: item.binLocation || 'Unassigned',
+              unitCostMac: item.unitCost,
+              locationPath: item.binLocation || undefined,
               isEsdSafe: (item as any).isEsdSafe ?? false,
+              imageUrl: item.imageUrl,
+              unit: item.unit || 'pcs',
+              threshold: item.threshold ?? 10,
+              isCommon: item.isCommon,
+              mpn: item.mpn,
+              description: item.description,
+              step: getItemStep(item.id),
+              onUpdateStock: (id, newQty) => onUpdateStock(id, newQty),
+              onSetStep: (id, val) => setItemStep(id, val),
+              onEdit: (cItem) => {
+                const original = filteredAndSortedInventory.find((i) => i.id === cItem.id);
+                if (original) setEditingItem(original);
+              },
+              onDelete: (id) => {
+                const original = filteredAndSortedInventory.find((i) => i.id === id);
+                if (window.confirm(`Delete ${original?.name || 'this item'}?`)) {
+                  onDeleteComponent(id);
+                }
+              },
+              onRelocate: (cItem) => {
+                const original = filteredAndSortedInventory.find((i) => i.id === cItem.id);
+                if (original) {
+                  setQuickRelocateItem(original);
+                  setTargetBinLocation(original.binLocation || '');
+                }
+              },
+              onZoom: (cItem) => {
+                const original = filteredAndSortedInventory.find((i) => i.id === cItem.id);
+                if (original) {
+                  setZoomItem({
+                    imageUrl: original.imageUrl,
+                    title: original.name,
+                    category: original.category,
+                    stockQty: original.stockQty,
+                    unit: original.unit,
+                    binLocation: original.binLocation
+                  });
+                }
+              }
             }))}
             onSelectItem={(cItem) => {
               const originalItem = filteredAndSortedInventory.find((i) => i.id === cItem.id);
@@ -1264,7 +1327,7 @@ export default function InventoryTab({
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Storage Bin</span>
                   <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                    📍 {drawerItem.binLocation || 'Rack - Shelf 1'}
+                    📍 {drawerItem.binLocation || 'Unassigned'}
                   </span>
                 </div>
 
@@ -1274,8 +1337,8 @@ export default function InventoryTab({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Base Price</span>
-                  <span className="font-bold text-slate-900 dark:text-white">₹{Number(drawerItem.unitCost ?? drawerItem.basePrice ?? 0).toFixed(2)}</span>
+                  <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Unit cost</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{formatUnitCost(drawerItem.unitCost)}</span>
                 </div>
 
                 {/* Hardware & Parametric Specs (Component Inspector) */}

@@ -27,14 +27,12 @@ export class OrderService {
     customerEmail?: string;
     customerPhone?: string;
     customerAddress?: string;
-    carrier?: string;
-    trackingNumber?: string;
     shippingFee?: number;
     paymentMethod?: string;
     gstin?: string;
     notes?: string;
     items: { itemId: string; quantity: number }[];
-  }): Promise<{ order: CustomerOrder; razorpayOrderId: string }> {
+  }): Promise<{ order: CustomerOrder; razorpayOrderId: null }> {
     const queryRunner = AppDataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -58,6 +56,9 @@ export class OrderService {
           throw new Error(`Catalog item ${reqItem.itemId} not found`);
         }
 
+        const price = Number(item.base_price);
+        if (!Number.isFinite(price) || price <= 0) throw new Error("A confirmed catalog price is required for " + item.sku);
+
         const [stock] = await queryRunner.manager.query(
           `SELECT ${availableToPromise} AS atp FROM inventory_items WHERE ${publicItem} AND id = $2`,
           [dto.organizationId, item.id]);
@@ -77,12 +78,10 @@ export class OrderService {
         orderLines.push(line);
       }
 
-      const shippingFee = Number(dto.shippingFee || (subtotal >= 999 ? 0 : 99));
+      const shippingFee = Number(dto.shippingFee ?? (subtotal >= 999 ? 0 : 99));
       const totalAmount = subtotal + shippingFee;
 
       const orderNumber = "WEB-" + randomUUID();
-      const invoiceNumber = "INV-" + orderNumber;
-      const mockRazorpayOrderId = `order_${Math.random().toString(36).substring(2, 15)}`;
 
       const order = queryRunner.manager.create(CustomerOrder, {
         organization_id: dto.organizationId,
@@ -91,16 +90,12 @@ export class OrderService {
         customer_email: dto.customerEmail,
         customer_phone: dto.customerPhone,
         customer_address: dto.customerAddress,
-        carrier: dto.carrier || "Delhivery Express",
-        tracking_number: dto.trackingNumber || `AWB-EXP${Math.floor(10000000 + Math.random() * 90000000)}`,
         shipping_fee: shippingFee,
         payment_method: dto.paymentMethod || "cod",
         gstin: dto.gstin,
         notes: dto.notes,
-        invoice_number: invoiceNumber,
         total_amount: totalAmount,
-        status: dto.paymentMethod === "online" ? "paid" : "created",
-        razorpay_order_id: mockRazorpayOrderId,
+        status: "created",
         lines: orderLines,
       });
 
@@ -120,7 +115,7 @@ export class OrderService {
       })));
       await queryRunner.commitTransaction();
 
-      return { order: savedOrder, razorpayOrderId: mockRazorpayOrderId };
+      return { order: savedOrder, razorpayOrderId: null };
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
@@ -148,28 +143,16 @@ export class OrderService {
       })
       .andWhere("order.organization_id = :organizationId", {organizationId});
 
-    if (cleanContact) {
-      qb.andWhere(
-        "(LOWER(order.customer_email) = :contact OR order.customer_phone ILIKE :phoneContact)",
-        {
-          contact: cleanContact,
-          phoneContact: `%${cleanContact.replace(/[\s-+]/g, "")}%`,
-        }
-      );
+    if (!cleanContact) return null;
+    if (cleanContact.includes("@")) {
+      qb.andWhere("LOWER(order.customer_email) = :contact", { contact: cleanContact });
+    } else {
+      const digits = cleanContact.replace(/[ +()-]/g, "");
+      if (!/^\d{10,15}$/.test(digits)) return null;
+      qb.andWhere("regexp_replace(order.customer_phone, '[^0-9]', '', 'g') = :digits", { digits });
     }
 
     return qb.getOne();
   }
 
-  /**
-   * Get all orders for a customer email
-   */
-  async getCustomerOrdersByEmail(organizationId: string, email: string): Promise<CustomerOrder[]> {
-    if (!email) return [];
-    return this.orderRepo.find({
-      where: { organization_id: organizationId, customer_email: email.trim().toLowerCase() },
-      relations: ["lines"],
-      order: { created_at: "DESC" },
-    });
-  }
 }

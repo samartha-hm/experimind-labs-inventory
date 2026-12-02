@@ -7,7 +7,7 @@ import { setApiAuthToken } from '../../utils/api';
 const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, role: 'staff', effects: [] as (() => void | (() => void))[] }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
-  return { ...actual, useEffect: (effect: () => void | (() => void)) => { hooks.effects.push(effect); }, useRef: () => ({ current: null }),
+  return { ...actual, useMemo: <T,>(compute: () => T) => compute(), useEffect: (effect: () => void | (() => void)) => { hooks.effects.push(effect); }, useRef: () => ({ current: null }),
     useState: <T,>(initial: T | (() => T)) => {
       const index = hooks.cursor++;
       if (!(index in hooks.values)) hooks.values[index] = typeof initial === 'function' ? (initial as () => T)() : initial;
@@ -17,6 +17,7 @@ vi.mock('react', async importOriginal => {
     },
   };
 });
+vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../AuthContext', () => ({ useAuth: () => ({ role: hooks.role }) }));
 
 const draft: DraftKit = { id: 'version', template_id: 'template', name: 'Saved kit', description: '', category: '', version_number: 1, revision: 2, updated_at: '', subjects: [] };
@@ -59,10 +60,11 @@ describe('Library loading recovery', () => {
     const fetch = vi.fn().mockRejectedValueOnce(new TypeError('Connection lost'))
       .mockResolvedValueOnce(new Response(JSON.stringify([draft])));
     vi.stubGlobal('fetch', fetch);
+    control(render(false), e => e.type === 'button' && text(e.props.children).includes('Custom Studio Blueprints')).props.onClick!();
     render(false);
     hooks.effects.at(-1)!();
-    await vi.waitFor(() => expect(text(render(false))).toContain('Product Library could not load'));
-    expect(text(render(false))).not.toContain('Your Product Library is empty');
+    await vi.waitFor(() => expect(text(render(false))).toContain('Custom Blueprints could not load'));
+    expect(text(render(false))).not.toContain('No custom blueprints created yet');
     button(render(false), 'Retry loading kits').props.onClick!();
     expect(text(render(false))).toContain('Loading draft kits');
     hooks.effects.at(-1)!();
@@ -83,7 +85,7 @@ describe('Library loading recovery', () => {
     if (typeof cleanup === 'function') cleanup();
     reject(new TypeError('Late failure'));
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(text(render(false))).not.toContain('Product Library could not load');
+    expect(text(render(false))).not.toContain('Custom Blueprints could not load');
   });
 });
 
@@ -275,7 +277,7 @@ describe('Draft save recovery', () => {
 
   it('blocks duplicate create after a lost response and explains reconciliation', async () => {
     let tree = render(false);
-    control(tree, element => element.type === 'button' && text(element).includes('Create Kit')).props.onClick!();
+    control(tree, element => element.type === 'button' && text(element).includes('Create Custom Blueprint')).props.onClick!();
     tree = render(false);
     control(tree, element => element.type === 'input' && element.props.value === '').props.onChange!({ target: { value: 'New kit' } });
     const fetch = vi.fn().mockRejectedValue(new TypeError('Connection lost'));

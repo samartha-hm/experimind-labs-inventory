@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { studioSave } from './studioSave';
 import { StudioReadError } from './studioRead';
-import { ArrowLeft, ArrowDown, ArrowUp, Plus, Search, Archive, Package, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, Plus, Search, Archive, Package, Trash2, Sparkles, BookOpen, FileSpreadsheet, Layers, ExternalLink, Check, X, Boxes } from "lucide-react";
 import { useAuth } from "../../AuthContext";
 import { ApiError, apiFetch } from "../../utils/api";
 import EmptyState from "../../shared/components/EmptyState";
@@ -12,6 +12,11 @@ import { RevisionHistory } from "./RevisionHistory";
 import { CrateEditor } from "./CrateEditor";
 import { QuantityPreview } from "./QuantityPreview";
 import type { KitMaterial, KitActivity, KitGrade, KitSubject, KitPackingUnit } from "../../entity/ProductTemplateVersion";
+import { downloadStandardPrastutiTemplateXlsx } from '../../utils/prastutiTemplateEngine';
+import { PRASTUTI_PROJECTS_DATA, PrastutiProjectKit } from '../../data/prastutiKitsData';
+import { ProjectManagementService } from '../../services/ProjectManagementService';
+import { buildPrastutiGradeClass, buildCommonCrateClass, buildUniversalCrateClass } from '../../data/projectsDataset';
+import { useToast } from '../../contexts/ToastContext';
 
 export interface DraftKit {
   id: string; template_id: string; name: string; description: string; category: string;
@@ -47,8 +52,15 @@ interface StudioEditorOptions {
   draft: DraftKit;
   onClose: () => void;
 }
-export default function ProductLibrary({ studio }: { studio?: StudioEditorOptions } = {}) {
+export default function ProductLibrary({
+  studio,
+  onNavigateToTab
+}: {
+  studio?: StudioEditorOptions;
+  onNavigateToTab?: (tabId: string, params?: any) => void;
+} = {}) {
   const { role } = useAuth();
+  const { showToast } = useToast();
   const canWrite = writers.has(role ?? "");
   const [kits, setKits] = useState<DraftKit[]>([]);
   const [loading, setLoading] = useState(!studio);
@@ -56,6 +68,78 @@ export default function ProductLibrary({ studio }: { studio?: StudioEditorOption
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [activeCatalogView, setActiveCatalogView] = useState<'standard' | 'custom'>('standard');
+  const [deployModalKit, setDeployModalKit] = useState<PrastutiProjectKit | null>(null);
+  const [deployTargetProjectId, setDeployTargetProjectId] = useState<string>('');
+  const [deployMultiplier, setDeployMultiplier] = useState<number>(25);
+  const [inspectModalKit, setInspectModalKit] = useState<PrastutiProjectKit | null>(null);
+
+  const standardKitsList = useMemo<PrastutiProjectKit[]>(() => [
+    ...PRASTUTI_PROJECTS_DATA,
+    {
+      id: 'common-crate',
+      grade: '8th' as const,
+      sku: 'EXP-COMMON-CRATE',
+      name: 'Common Laboratory Crate',
+      badge: 'Grades 8–10 Shared Lab Equipment',
+      description: 'Universal shared lab apparatus: Vernier calipers, screw gauges, multi-meters, spring balances, optical benches, prisms, lenses and demonstration setups.',
+      targetStudents: 'Multi-grade / Whole Lab Section',
+      experimentsCount: 24,
+      totalComponentsCount: 22,
+      items: []
+    },
+    {
+      id: 'universal-crate',
+      grade: '10th' as const,
+      sku: 'EXP-UNIVERSAL-CRATE',
+      name: 'Universal Demonstration Crate',
+      badge: 'Institution Shared Equipment',
+      description: 'Facility-wide heavy apparatus, digital inspection microscope, magnetic hotplates with stirrers, laboratory PPE safety gear and chemical stock buffer reserve.',
+      targetStudents: 'Campus-wide / Demonstration Hall',
+      experimentsCount: 15,
+      totalComponentsCount: 15,
+      items: []
+    }
+  ], []);
+
+  const filteredStandardKits = useMemo(() => {
+    if (!search.trim()) return standardKitsList;
+    const q = search.toLowerCase().trim();
+    return standardKitsList.filter(k =>
+      k.name.toLowerCase().includes(q) ||
+      k.badge.toLowerCase().includes(q) ||
+      k.description.toLowerCase().includes(q) ||
+      k.sku.toLowerCase().includes(q)
+    );
+  }, [standardKitsList, search]);
+
+  const handleDeployKitToProject = () => {
+    if (!deployModalKit) return;
+    const allProjects = ProjectManagementService.getAllProjects();
+    const targetProject = allProjects.find(p => p.id === deployTargetProjectId) || allProjects[0];
+    if (!targetProject) {
+      showToast('No active project found. Please create a school project first.', 'error');
+      return;
+    }
+
+    let newClass;
+    if (deployModalKit.id === 'common-crate') {
+      newClass = buildCommonCrateClass(deployMultiplier);
+    } else if (deployModalKit.id === 'universal-crate') {
+      newClass = buildUniversalCrateClass(deployMultiplier);
+    } else {
+      newClass = buildPrastutiGradeClass(deployModalKit.id, deployMultiplier);
+    }
+
+    ProjectManagementService.addClassToProject(targetProject.id, newClass);
+    showToast(`Successfully deployed ${deployModalKit.name} (${deployMultiplier}x sets) to "${targetProject.name}"!`, 'success');
+    setDeployModalKit(null);
+
+    if (onNavigateToTab) {
+      onNavigateToTab('projects_hub');
+    }
+  };
+
   const [editing, setEditing] = useState<DraftKit | "new" | null>(studio?.draft ?? null);
   const [content, setContent] = useState(studio ? { name: studio.draft.name, description: studio.draft.description, category: studio.draft.category } : { name: "", description: "", category: "" });
   const [subjects, setSubjects] = useState<KitSubject[]>(() => withActivities(studio?.draft.subjects ?? []));
@@ -165,7 +249,7 @@ export default function ProductLibrary({ studio }: { studio?: StudioEditorOption
     try {
       await apiFetch(`/api/v1/product-templates/${editing.template_id}/archive`, { method: "POST", body: JSON.stringify({ revision: editing.revision }) });
       setKits(previous => previous.filter(kit => kit.template_id !== editing.template_id));
-      setEditing(null); setConfirmArchive(false); setMessage("Kit archived.");
+      setActiveCatalogView('custom'); setEditing(null); setConfirmArchive(false); setMessage("Kit archived.");
     } catch (e) {
       setArchiveBlocked(true);
       setError(e instanceof Error ? e.message : "Unable to confirm archive");
@@ -273,10 +357,47 @@ export default function ProductLibrary({ studio }: { studio?: StudioEditorOption
   const filtered = kits.filter(kit => `${kit.name} ${kit.description} ${kit.category}`.toLowerCase().includes(search.toLowerCase()));
   return <section ref={editorRoot} className={studio ? "studio-editor space-y-6" : "space-y-6"} aria-labelledby="library-title">
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Kit Builder</p>
-        <Title id="library-title" className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{studio ? 'Editing draft · ' : ''}{editing === "new" ? "Create Kit" : editing ? editing.name : "Product Library"}</Title>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{editing ? "Define activities and materials, arrange boxes, partitions and pouches, then save the draft." : "Create and manage reusable kit drafts for your organization."}</p></div>
-      {!editing && canWrite && <button onClick={create} className={`${buttonClass} bg-indigo-600 text-white flex items-center gap-2`} disabled={busy}><Plus size={18} />Create Kit</button>}
+      <div>
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+          ExperiMind STEM Curriculum Standards · Master Blueprints
+        </p>
+        <Title id="library-title" className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+          {studio ? 'Editing draft · ' : ''}{editing === "new" ? "Create Kit Blueprint" : editing ? editing.name : "Prastuti & Kit Blueprints"}
+        </Title>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          {editing
+            ? "Define activities and materials, arrange boxes, partitions and pouches, then save the draft."
+            : "Official experiential STEM curriculum kits (Grade 8, Grade 9, Grade 10, Common Crates) and custom blueprints for school deployment."}
+        </p>
+      </div>
+
+      {!editing && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              downloadStandardPrastutiTemplateXlsx();
+              showToast('Downloaded Standard 6-Column Prastuti Excel Template (8th, 9th, 10th)!', 'success');
+            }}
+            className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer"
+            title="Download standardized Excel curriculum template for 8th, 9th, and 10th grades"
+          >
+            <FileSpreadsheet size={16} className="text-emerald-500" />
+            Download Standard Template (.xlsx)
+          </button>
+
+          {canWrite && (
+            <button
+              onClick={create}
+              className={`${buttonClass} bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-2 shadow-md shadow-indigo-600/25 cursor-pointer`}
+              disabled={busy}
+            >
+              <Plus size={18} />
+              Create Custom Blueprint
+            </button>
+          )}
+        </div>
+      )}
     </div>
     {error && <div role="alert" className="rounded-xl bg-red-50 dark:bg-red-950 p-4 text-red-700 dark:text-red-300">{error}</div>}
     {approvalBlocked && <p role="alert">Reopen the draft to check approval status before trying again. Choose “Back to Product Library” and open the saved kit. Approval remains blocked until the draft reloads successfully.</p>}
@@ -284,7 +405,7 @@ export default function ProductLibrary({ studio }: { studio?: StudioEditorOption
     {conflict && <p role="alert">{conflict === 'conflict' ? 'Another editor changed this draft.' : 'The save may have reached the server.'} Your changes are retained here for comparison. Copy any needed values before leaving. {editing === 'new' ? 'Reload the Product Library and check whether this kit was created before creating another.' : `Choose “${studio ? 'Close editor' : 'Back to Product Library'}” and reopen the latest revision to check the saved content.`} Saving and approval are blocked until reconciliation.</p>}
     {message && <p role="status" className="rounded-xl bg-emerald-50 dark:bg-emerald-950 p-4 text-emerald-700 dark:text-emerald-300">{message}</p>}
     {editing ? <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8">
-      <button type="button" disabled={busy} onClick={() => { if (dirty && !window.confirm("Discard unsaved changes?")) return; if (studio) { studio.onClose(); return; } setEditing(null); setConfirmArchive(false); setError(""); }} className={`${buttonClass} mb-6 flex items-center gap-2 text-slate-600 dark:text-slate-300`}><ArrowLeft size={18} />{studio ? 'Close editor' : 'Back to Product Library'}</button>
+      <button type="button" disabled={busy} onClick={() => { if (dirty && !window.confirm("Discard unsaved changes?")) return; if (studio) { studio.onClose(); return; } setActiveCatalogView('custom'); setEditing(null); setConfirmArchive(false); setError(""); }} className={`${buttonClass} mb-6 flex items-center gap-2 text-slate-600 dark:text-slate-300`}><ArrowLeft size={18} />{studio ? 'Close editor' : 'Back to Product Library'}</button>
       <form onSubmit={save} className="max-w-2xl space-y-5">
         <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">Kit name<input autoFocus required maxLength={200} disabled={!canWrite || busy} className={`${inputClass} mt-2`} value={content.name} onChange={e => setContent({ ...content, name: e.target.value })} /></label>
         <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">Category <span className="font-normal text-slate-500">(optional)</span><input maxLength={100} disabled={!canWrite || busy} className={`${inputClass} mt-2`} value={content.category} onChange={e => setContent({ ...content, category: e.target.value })} placeholder="For example, Science or Robotics" /></label>
@@ -361,14 +482,299 @@ export default function ProductLibrary({ studio }: { studio?: StudioEditorOption
       {editing !== "new" && <RevisionHistory templateId={editing.template_id} revision={editing.revision} />}
       {confirmArchive && canWrite && <div role="alert" className="mt-6 rounded-xl border border-amber-200 p-4 text-slate-700 dark:text-slate-200"><p>Archive this kit? It will be removed from the active library. Its saved records will be retained.</p><div className="mt-3 flex flex-wrap gap-3"><button disabled={busy || !!conflict || archiveBlocked} onClick={archive} className={`${buttonClass} bg-amber-600 text-white`}>Confirm archive</button><button disabled={busy} onClick={() => setConfirmArchive(false)} className={buttonClass}>Cancel</button></div></div>}
     </div> : <>
-      <label className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 focus-within:ring-2 focus-within:ring-indigo-500"><Search size={18} className="text-slate-400" /><input aria-label="Search draft kits" className="w-full min-h-11 py-3 bg-transparent outline-none text-slate-900 dark:text-white" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search kits by name or category" /></label>
-      {loading ? <div role="status" className="space-y-3"><span className="sr-only">Loading draft kits</span>{[1, 2, 3].map(id => <div key={id}><SkeletonCard /></div>)}</div>
-        : listError ? <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 p-4 text-red-700 dark:text-red-300"><h2 className="font-semibold">Product Library could not load</h2><p className="mt-2">{listError}</p><button type="button" className={`${buttonClass} mt-3 border border-current`} onClick={() => { setLoading(true); setListError(""); setListAttempt(attempt => attempt + 1); }}>Retry loading kits</button></div>
-        : !filtered.length ? <EmptyState preset="items" title={kits.length ? "No matching kits" : "Your Product Library is empty"} description="Start with a name and save your first draft kit." actionLabel={canWrite ? "Create Kit" : undefined} onAction={create} />
-        : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(kit => <button key={kit.id} disabled={busy} onClick={() => open(kit)} className="text-left p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-500">
-          <Package className="text-indigo-500 mb-4" /><span className="text-xs rounded-full px-2 py-1 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">Draft · v{kit.version_number}</span>
-          <h2 className="mt-3 text-lg font-bold text-slate-900 dark:text-white break-words">{kit.name}</h2><p className="mt-2 text-sm text-slate-500 line-clamp-2">{kit.description || "No description yet"}</p><p className="mt-4 text-xs text-slate-500">{kit.category || "Uncategorized"}{kit.subjects?.length ? ` · ${kit.subjects.length} subject${kit.subjects.length === 1 ? "" : "s"}` : ""}{activitySuffix(kit)} · Updated {new Date(kit.updated_at).toLocaleDateString()}</p>
-        </button>)}</div>}
+      {/* Catalog View Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveCatalogView('standard')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeCatalogView === 'standard'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <BookOpen size={16} /> Prastuti Curriculum Standard Kits ({standardKitsList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveCatalogView('custom')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeCatalogView === 'custom'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Boxes size={16} /> Custom Studio Blueprints & Drafts ({kits.length})
+        </button>
+      </div>
+
+      <label className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 focus-within:ring-2 focus-within:ring-indigo-500">
+        <Search size={18} className="text-slate-400" />
+        <input
+          aria-label="Search kits"
+          className="w-full min-h-11 py-3 bg-transparent outline-none text-slate-900 dark:text-white text-xs"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search curriculum kits by name, grade, or topic..."
+        />
+      </label>
+
+      {/* STANDARD PRASTUTI CURRICULUM KITS VIEW */}
+      {activeCatalogView === 'standard' && (
+        <div className="space-y-4">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredStandardKits.map(kit => (
+              <div
+                key={kit.id}
+                className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between hover:border-indigo-500/50 transition-all shadow-sm group"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50">
+                      {kit.badge}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400 font-semibold">{kit.sku}</span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-400 transition-colors">
+                      {kit.name}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
+                      {kit.description}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/60 text-xs">
+                    <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800/40">
+                      <span className="text-[10px] text-slate-400 font-semibold block uppercase">Experiments</span>
+                      <span className="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">
+                        {kit.experimentsCount} Activities
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800/40">
+                      <span className="text-[10px] text-slate-400 font-semibold block uppercase">Components</span>
+                      <span className="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">
+                        {kit.totalComponentsCount} Standard Items
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-5 mt-4 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-2">
+                  {kit.items && kit.items.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setInspectModalKit(kit)}
+                      className="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      Inspect Activities
+                    </button>
+                  ) : <span />}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeployModalKit(kit);
+                      const projects = ProjectManagementService.getAllProjects();
+                      if (projects.length > 0) setDeployTargetProjectId(projects[0].id);
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+                  >
+                    <Sparkles size={14} className="text-amber-300" />
+                    Deploy to Project
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOM STUDIO DRAFTS VIEW */}
+      {activeCatalogView === 'custom' && (
+        <>
+          {loading ? (
+            <div role="status" className="space-y-3">
+              <span className="sr-only">Loading draft kits</span>
+              {[1, 2, 3].map(id => <div key={id}><SkeletonCard /></div>)}
+            </div>
+          ) : listError ? (
+            <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 p-4 text-red-700 dark:text-red-300">
+              <h2 className="font-semibold">Custom Blueprints could not load</h2>
+              <p className="mt-2">{listError}</p>
+              <button type="button" className={`${buttonClass} mt-3 border border-current`} onClick={() => { setLoading(true); setListError(""); setListAttempt(attempt => attempt + 1); }}>Retry loading kits</button>
+            </div>
+          ) : !filtered.length ? (
+            <EmptyState preset="items" title={kits.length ? "No matching custom kits" : "No custom blueprints created yet"} description="Use Create Custom Blueprint above to design a kit with custom subjects, activities, and packing pouches." actionLabel={canWrite ? "Create Custom Blueprint" : undefined} onAction={create} />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map(kit => (
+                <button key={kit.id} disabled={busy} onClick={() => open(kit)} className="text-left p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer">
+                  <Package className="text-indigo-500 mb-4" />
+                  <span className="text-xs rounded-full px-2 py-1 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">Draft · v{kit.version_number}</span>
+                  <h2 className="mt-3 text-lg font-bold text-slate-900 dark:text-white break-words">{kit.name}</h2>
+                  <p className="mt-2 text-sm text-slate-500 line-clamp-2">{kit.description || "No description yet"}</p>
+                  <p className="mt-4 text-xs text-slate-500">{kit.category || "Uncategorized"}{kit.subjects?.length ? ` · ${kit.subjects.length} subject${kit.subjects.length === 1 ? "" : "s"}` : ""}{activitySuffix(kit)} · Updated {new Date(kit.updated_at).toLocaleDateString()}</p>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* DEPLOY BLUEPRINT TO PROJECT MODAL */}
+      {deployModalKit && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-400" />
+                <h3 className="text-base font-bold text-white">Deploy Kit Blueprint to Project</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeployModalKit(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800/80 space-y-1">
+              <span className="text-xs font-bold text-white">{deployModalKit.name}</span>
+              <p className="text-[11px] text-slate-400">{deployModalKit.badge} · {deployModalKit.experimentsCount} Experiments</p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-slate-300 font-bold block mb-1">Select Destination School Project *</label>
+                <select
+                  value={deployTargetProjectId}
+                  onChange={e => setDeployTargetProjectId(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                >
+                  {ProjectManagementService.getAllProjects().map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.code}) — {p.clientName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-300 font-bold">Target Quantity (Batch Multiplier):</label>
+                  <div className="flex items-center gap-1">
+                    {[1, 5, 10, 25, 50, 100].map(m => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setDeployMultiplier(m)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-all cursor-pointer ${
+                          deployMultiplier === m
+                            ? 'bg-indigo-600 text-white font-black'
+                            : 'bg-slate-950 text-slate-400 hover:bg-slate-800'
+                        }`}
+                      >
+                        {m}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={deployMultiplier}
+                    onChange={e => setDeployMultiplier(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-center focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <span className="text-xs text-slate-400">
+                    Sets for this project deployment
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDeployModalKit(null)}
+                  className="px-4 py-2 rounded-xl text-slate-400 hover:text-white bg-slate-800/60 hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeployKitToProject}
+                  className="px-5 py-2 rounded-xl text-white font-bold bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Sparkles size={14} className="text-amber-300" /> Confirm Deployment
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* INSPECT EXPERIMENTS & BOM MODAL */}
+      {inspectModalKit && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-indigo-400" />
+                <h3 className="text-base font-bold text-white">{inspectModalKit.name}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectModalKit(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-400">{inspectModalKit.description}</p>
+
+            <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+              {inspectModalKit.items.map((item, idx) => (
+                <div key={item.id || idx} className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 flex items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-white truncate">{item.materialName}</span>
+                      <span className="text-[10px] font-mono text-slate-500">({item.sku})</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">Activity: {item.activityName}</p>
+                    <span className="text-[10px] text-indigo-400/80">{item.category}</span>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-bold text-white block">
+                      {item.qtyPerKit} {item.unit}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 uppercase font-semibold">
+                      {item.channel.replace('_', ' ')}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setInspectModalKit(null)}
+                className="px-5 py-2 rounded-xl text-white font-bold bg-indigo-600 hover:bg-indigo-500 cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>}
   </section>;
 }

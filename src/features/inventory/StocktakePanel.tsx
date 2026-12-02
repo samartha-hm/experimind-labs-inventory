@@ -9,8 +9,8 @@ import OperationalEvidencePanel from "./OperationalEvidencePanel";
 import type { Stocktake, StocktakeTarget, CountEntry, PhysicalStockScope } from "../../entity/Stocktake";
 interface Item { id:string; name:string; description:string; unit:string; legacy_quantity:string; stock_status:string; verified_on_hand:number|null; scope:PhysicalStockScope|null }
 interface View { session:Stocktake; missing:{item_id:string;location:string}[]; counts:(CountEntry & { discrepancy:string|null; legacy_quantity:string })[] }
-const input="min-h-11 rounded-xl border border-slate-300 bg-transparent p-3";
-const button="min-h-11 rounded-xl border border-slate-300 px-4 py-3 disabled:opacity-40";
+const input="min-h-11 rounded-xl border border-slate-700 bg-slate-950 text-slate-100 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none";
+const button="min-h-11 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-200 transition disabled:opacity-40";
 export default function StocktakePanel() {
   const {currentUser}=useAuth();const role=currentUser?.role??"";
   const counter=["admin","super_admin","manager","inventory_staff","staff"].includes(role);
@@ -49,9 +49,9 @@ export default function StocktakePanel() {
       await load(approved.id);
     });} finally {posting.current=false;setConfirmation(undefined);}
   }
-  return <><OperationalReadinessPanel/><MaterialReconciliationPanel/><section ref={panel} tabIndex={-1} className="space-y-4 rounded-2xl border border-slate-300 p-4">
-    <h2 className="text-xl font-semibold">Physical stocktake and verified balances</h2>
-    <p className="text-sm text-slate-500">Legacy quantities, prices and locations are unverified. Verified stock comes from approved counts and accepted receipts in the ledger. Active reservations reduce available stock; pending inspection is unavailable.</p>
+  return <><OperationalReadinessPanel/><MaterialReconciliationPanel/><section ref={panel} tabIndex={-1} className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-5 text-slate-100 shadow-xl">
+    <h2 className="text-xl font-bold text-slate-100">Physical stocktake and verified balances</h2>
+    <p className="text-xs text-slate-400">Legacy quantities, prices and locations are unverified. Verified stock comes from approved counts and accepted receipts in the ledger. Active reservations reduce available stock; pending inspection is unavailable.</p>
     {error&&<p role="alert" className="text-red-600">{error}</p>}
     <OperationalEvidencePanel session={session}/>
     {session && <BlindCountSheet id={session.id} revision={session.revision}/>}

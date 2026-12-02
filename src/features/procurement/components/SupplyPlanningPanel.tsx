@@ -9,8 +9,8 @@ import TrustedReceiptPanel from "./TrustedReceiptPanel";
 import TrustedPurchasingPanel from "./TrustedPurchasingPanel";
 interface Item {id:string;name:string;unit:string;verified_on_hand:number|null;scope:{locations:string[]}|null}
 interface Data {reservations:ProjectStockReservation[];requests:PurchaseRequest[];orders:PurchaseOrder[];receipts:PurchaseGoodsReceipt[];suppliers:{id:string;name:string}[]}
-const input="min-h-11 rounded-xl border border-slate-300 bg-transparent p-3";
-const button="min-h-11 rounded-xl border border-slate-300 px-4 py-3 disabled:opacity-40";
+const input="min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const button="min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-4 py-3 disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium transition cursor-pointer";
 export default function SupplyPlanningPanel({project,onChange}:{project?:PlanningView;onChange?:()=>void}) {
   const {currentUser}=useAuth(),role=currentUser?.role??"";
   const writer=["admin","super_admin","manager","staff","inventory_staff","project_staff","editor"].includes(role);
@@ -31,7 +31,7 @@ export default function SupplyPlanningPanel({project,onChange}:{project?:Plannin
   const selected=items.find(i=>i.id===item);
   function rawLine(){return {item_id:item,quantity,unit,qc_required:qc,notes,...(project?{project_id:project.id,site_id:site}:{})};}
   const action=(kind:string,id:string,revision:number,verb:string)=>void run(async()=>{await write(`/${kind}/${id}/${verb}`,{revision,...(kind==="receipts"?{reason}:{})});});
-  return <section className="space-y-4 rounded-2xl border border-slate-300 p-4">
+  return <section className="space-y-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-6 text-slate-900 dark:text-slate-100 shadow-sm">
     <h2 className="text-xl font-semibold">Reservations and purchasing</h2>
     <p className="text-sm text-slate-500">Reservations commit verified stock without changing on-hand. Approved orders are incoming; goods awaiting inspection are unavailable. Rejected deliveries consume the order allowance; replacement deliveries need a new approved order.</p>
     {error&&<p role="alert" className="text-red-600">{error}</p>}{message&&<p role="status">{message}</p>}

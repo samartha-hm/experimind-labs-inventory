@@ -8,6 +8,8 @@ vi.mock('../../AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('./QuantityPreview', () => ({ QuantityPreview: () => null }));
 vi.mock('./RevisionHistory', () => ({ RevisionHistory: () => null }));
 
+vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+
 const draft: DraftKit = {
   id: 'version', template_id: 'template', name: 'Staff-created kit', description: '', category: '',
   version_number: 1, revision: 1, updated_at: '2026-11-09T00:00:00Z',

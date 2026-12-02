@@ -181,6 +181,8 @@ vi.mock("../../db.ts", () => {
   };
 
   const evalAtom = (row: Row, atom: string, params: Record<string, any>, alias: string) => {
+    const nullField = atom.trim().match(new RegExp(`^${alias}\\.(\\w+)\\s+IS NULL$`, "i"));
+    if (nullField) return row[nullField[1]] == null;
     const m = atom
       .trim()
       .match(new RegExp(`^${alias}\\.(\\w+)\\s*(=|!=|<|>|<=|>=|ILIKE)\\s*(.+)$`));

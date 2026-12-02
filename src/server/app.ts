@@ -77,6 +77,16 @@ export async function createApp(receiptAuthority?: TrustedLedgerAuthority) {
   app.use(express.json({ limit: "10mb" }));
   app.use(cookieParser());
 
+  // Force no-cache on HTML navigations so browsers never get stuck on stale bundles
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && (req.path === '/' || req.path === '/index.html' || req.accepts('html'))) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+    next();
+  });
+
   // Simple request logger
   app.use((req, res, next) => {
     console.log(

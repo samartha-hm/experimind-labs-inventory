@@ -28,12 +28,13 @@ export function LabLoans({ inventory, role }: { inventory: { id: string; name: s
       if (body) await apiFetch("/lab-loans" + path, { method: "POST", body: JSON.stringify(body) });
       setRows(await apiFetch("/lab-loans"));
     } catch (cause) {
+      setRows([]);
       setError(cause instanceof Error ? cause.message : "Loan request failed");
     } finally { setBusy(false); }
   }
   useEffect(() => { void refresh(); }, []);
   const groups = {
-    All: rows, Active: rows.filter(row => !row.returned_at), Overdue: rows.filter(row => row.overdue),
+    All: rows, Active: rows.filter(row => !row.returned_at), Overdue: rows.filter(row => row.overdue && !row.returned_at),
     "Needs Clearance": rows.filter(needsClearance), Returned: rows.filter(row => row.returned_at),
   };
   const visible = groups[filter].filter(row => [row.asset_tag, row.borrower, row.name].some(value =>

@@ -12,6 +12,7 @@ export function StorefrontQueue() {
   const [busy,setBusy] = useState(true);
   async function refresh(order?: Order) {
     setBusy(true);
+    setError("");
     try {
       if (order) {
         const dispatch = order.status === "packed";
@@ -22,7 +23,7 @@ export function StorefrontQueue() {
       const result:Order[] = await apiFetch("/sales-order");
       setOrders(result.filter(o=>o.so_number.startsWith("WEB-") && ["confirmed","picking","packed"].includes(o.status)));
       setError("");
-    } catch(e) { setError(e instanceof Error ? e.message : "Queue unavailable"); }
+    } catch(e) { setOrders([]); setError(e instanceof Error ? e.message : "Queue unavailable"); }
     finally {setBusy(false);}
   }
   useEffect(() => { void refresh(); }, []);
@@ -36,7 +37,7 @@ export function StorefrontQueue() {
       <h2 className="text-xl font-bold">Storefront Pick, Pack &amp; Dispatch Pipeline {!busy && !error && <span className="rounded-full bg-indigo-950 px-2.5 py-1 align-middle text-xs text-indigo-200">{orders.length} open</span>}</h2>
       <button disabled={busy} onClick={() => refresh()} className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-700 disabled:opacity-50"><RefreshCw size={15} aria-hidden="true" />Refresh queue</button>
     </header>
-    <dl className="grid grid-cols-3 gap-2">{stages.map(stage =>
+    <dl className="grid gap-2 sm:grid-cols-3">{stages.map(stage =>
       <div key={stage.status} className="rounded-xl border border-slate-700 bg-slate-900 p-3">
         <dt className="text-xs text-slate-300">{stage.description}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{busy || error ? "—" : orders.filter(order => order.status === stage.status).length}</dd>
       </div>)}</dl>
@@ -46,7 +47,7 @@ export function StorefrontQueue() {
     <div className="grid gap-4 xl:grid-cols-2">{orders.map(order => {
       const current = stages.findIndex(stage => stage.status === order.status);
       return <article key={order.id} className="space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-4">
-        <header className="flex items-center justify-between"><h3 className="font-mono font-bold text-indigo-300">{order.so_number}</h3><span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs">{stages[current].label}</span></header>
+        <header className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-mono font-bold text-indigo-300">{order.so_number}</h3><span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs">{stages[current].label}</span></header>
         <ol aria-label="Order progress" className="grid grid-cols-3 gap-2">{stages.map((stage, index) =>
           <li key={stage.status} aria-current={index === current ? "step" : undefined} className={"border-t-4 pt-1.5 text-xs font-semibold " + (index <= current ? "border-indigo-400 text-indigo-200" : "border-slate-700 text-slate-400")}>{stage.label}</li>)}</ol>
         <ul className="divide-y divide-slate-800">{order.lines.map(line => <li key={line.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
