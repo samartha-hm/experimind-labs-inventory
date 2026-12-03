@@ -1,42 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-    "useDefineForClassFields": false,
-    "module": "ESNext",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "rootDir": "server",
+    "outDir": "dist",
+    "strict": true,
+    "esModuleInterop": true,
     "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "allowJs": true,
-    "jsx": "react-jsx",
-    "noEmit": true,
-    "outDir": "./dist",
-    "rootDir": ".",
-    "sourceMap": true,
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["*"]
-    }
+    "resolveJsonModule": true
   },
-  "include": [
-    "src/**/*",
-    "server.ts",
-    "vite.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "scripts",
-    "docs",
-    "data",
-    "**/*.spec.ts"
-  ]
+  "include": ["server/**/*.ts"]
 }

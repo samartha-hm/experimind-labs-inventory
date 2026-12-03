@@ -1,15 +1,5 @@
-node_modules/
-.local-dev/
-build/
+﻿node_modules/
 dist/
-coverage/
-.test-tmp/
-.DS_Store
-*.log
-.env*
-!.env.example
-*.pem
-*.ppk
-*.tar.gz
-*.zip
-*\ (1)*
+.env
+uploads/*
+!uploads/.gitkeep
