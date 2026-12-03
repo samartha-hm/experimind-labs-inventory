@@ -121,7 +121,7 @@
           <span>Stock Truth</span>
           <span class="inline-flex items-center gap-1 text-teal-700 font-medium"><span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span>Unified</span>
         </div>
-        <div class="text-[11px] text-slate-400">322 real items + 303 photos loaded</div>
+        <div id="sidebarCatalogSummary" class="text-[11px] text-slate-400">323 catalog items synced</div>
       </div>
     </aside>
 
@@ -215,6 +215,8 @@ const state = {
     { id: 'PREP-2026-002', process: 'Chemical Prep', inputSku: 'EL-12', inputName: 'Spirit Lamp', inputQty: 2, outputSku: 'EL-12', outputName: 'Spirit Lamp (Filled & QC)', outputQty: 2, projectRef: 'Internal Stock Prep', status: 'Planned', createdAt: '2026-12-02' }
   ],
   stocktakeDraft: {},
+  stocktakeSearch: '',
+  saCatalogSearch: '',
   kitSelectedId: 'kit-prastuti',
   kitSubTab: 'structure',
   projSelectedId: 'proj-karwar',
@@ -443,17 +445,58 @@ function getAvailable(item) {
   if (!item || !item.stockVerified || item.onHand == null) return null;
   return Math.max(0, item.onHand - (item.reserved || 0));
 }
-function postStockMovement({ sku, type, delta, ref, note }) {
+function requireAdminIfConnected(pendingAction = null) {
+  if (EL_API.connected && !EL_API.user) {
+    EL_API.pendingAction = pendingAction;
+    showToast('Please sign in as Operations Admin to save changes.', 'amber');
+    EL_API.openAuthModal();
+    return false;
+  }
+  return true;
+}
+
+async function postStockMovement({ sku, type, delta, ref, note }) {
+  if (!requireAdminIfConnected()) return false;
   const item = getItemBySku(sku);
-  if (!item) return false;
+  if (!item) {
+    showToast(`Item ${sku} not found.`, 'rose');
+    return false;
+  }
+  const numDelta = Number(delta);
+  if (Number.isNaN(numDelta)) return false;
   const before = item.onHand == null ? 0 : item.onHand;
-  const after = Math.max(0, before + delta);
+  if (before + numDelta < 0) {
+    showToast(`Insufficient stock for ${item.sku} (On Hand: ${before})`, 'rose');
+    return false;
+  }
+  if (EL_API.connected) {
+    try {
+      const mov = await EL_API.req('/api/inventory/movements', {
+        method: 'POST',
+        body: {
+          sku: item.sku,
+          movementType: type,
+          delta: numDelta,
+          referenceCode: ref || 'MANUAL',
+          note: note || ''
+        }
+      });
+      item.onHand = mov.onHand;
+      item.stockVerified = true;
+      state.stockLedger.unshift(mov);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Stock movement failed', 'rose');
+      return false;
+    }
+  }
+  const after = Math.max(0, before + numDelta);
   item.onHand = after;
   item.stockVerified = true;
   state.stockLedger.unshift({
     id: 'MOV-' + (1001 + state.stockLedger.length),
     ts: nowStamp(), actor: 'Admin', type, sku: item.sku, itemName: item.name,
-    delta, before, after, ref: ref || 'MANUAL', note: note || ''
+    delta: numDelta, before, after, ref: ref || 'MANUAL', note: note || ''
   });
   return true;
 }
@@ -668,7 +711,10 @@ function makeQrSvg(text, displaySize = 96) {
 
 // ==================== QUANTITY, CRATE & CROSS-PROJECT CONFLICT ENGINE ====================
 function computeProjectDemand(project) {
-  const prastuti = state.kits.find(k => k.id === 'kit-prastuti');
+  if (!project || !Array.isArray(project.schools)) {
+    return { lines: [], totalCommonCrates: 0, totalUniversalCrates: 0, warnings: [] };
+  }
+  const prastuti = state.kits.find(k => k.id === 'kit-prastuti') || state.kits[0];
   const sci = prastuti?.subjects.find(s => s.id === 'sub-sci');
   const math = prastuti?.subjects.find(s => s.id === 'sub-math');
   const g8Sci = sci?.grades.find(g => g.id === 'g8-sci');
@@ -820,7 +866,7 @@ function closeModal() {
   root.innerHTML = '';
 }
 document.getElementById('modalRoot').addEventListener('click', e => {
-  if (e.target.id === 'modalRoot') closeModal();
+  if (e.target.id === 'modalRoot' || e.target.closest('[data-close-modal]')) closeModal();
 });
 
 // ==================== 6-MODE PRO BARCODE & QR SCANNER MODAL ====================
@@ -1013,14 +1059,22 @@ function openScannerModal(initialMode = 'inspect') {
             </div>`).join('')}</div>` : `<div class="p-3 text-xs text-slate-400 text-center">Scan multiple items to build a batch queue, then commit all at once.</div>`}
         </div>`;
       panel.querySelector('#clearBatchBtn')?.addEventListener('click', () => { batchQueue = []; renderExtraPanel(); });
-      panel.querySelector('#commitBatchInBtn')?.addEventListener('click', () => {
-        batchQueue.forEach(r => postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_IN', delta: r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-in' }));
-        showToast(`Committed Stock-In for ${batchQueue.length} SKUs`, 'teal');
+      panel.querySelector('#commitBatchInBtn')?.addEventListener('click', async () => {
+        if (!requireAdminIfConnected()) return;
+        let okCount = 0;
+        for (const r of batchQueue) {
+          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_IN', delta: r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-in' })) okCount++;
+        }
+        showToast(`Committed Stock-In for ${okCount} SKUs`, 'teal');
         batchQueue = []; renderExtraPanel(); render();
       });
-      panel.querySelector('#commitBatchOutBtn')?.addEventListener('click', () => {
-        batchQueue.forEach(r => postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_OUT', delta: -r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-out' }));
-        showToast(`Committed Stock-Out for ${batchQueue.length} SKUs`, 'amber');
+      panel.querySelector('#commitBatchOutBtn')?.addEventListener('click', async () => {
+        if (!requireAdminIfConnected()) return;
+        let okCount = 0;
+        for (const r of batchQueue) {
+          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_OUT', delta: -r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-out' })) okCount++;
+        }
+        showToast(`Committed Stock-Out for ${okCount} SKUs`, 'amber');
         batchQueue = []; renderExtraPanel(); render();
       });
       panel.querySelectorAll('[data-bq-inc]').forEach(b => b.onclick = () => { batchQueue[b.dataset.bqInc].qty++; renderExtraPanel(); });
@@ -1030,7 +1084,7 @@ function openScannerModal(initialMode = 'inspect') {
       const proj = state.projects.find(p => p.id === selectedPickProjId) || state.projects[0];
       if (!proj) { panel.innerHTML = ''; return; }
       const dem = computeProjectDemand(proj);
-      const mats = Object.values(dem.materials);
+      const mats = dem.lines || [];
       const done = mats.filter(m => pickedSkus.has(m.sku)).length;
       const pct = mats.length ? Math.round((done / mats.length) * 100) : 0;
       panel.innerHTML = `
@@ -1045,7 +1099,7 @@ function openScannerModal(initialMode = 'inspect') {
               const ok = pickedSkus.has(m.sku);
               return `<div class="px-3 py-2 flex items-center justify-between ${ok ? 'bg-teal-50/50' : ''}">
                 <div><span class="font-mono font-semibold ${ok ? 'text-teal-700' : 'text-slate-700'}">${esc(m.sku)}</span> <span class="text-slate-600">${esc(m.name)}</span></div>
-                <div class="flex items-center gap-2"><span class="font-mono text-slate-500">Need ${m.requiredQty}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ok ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'}">${ok ? '✓ Picked' : 'Pending'}</span></div>
+                <div class="flex items-center gap-2"><span class="font-mono text-slate-500">Need ${m.required}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ok ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'}">${ok ? '✓ Picked' : 'Pending'}</span></div>
               </div>`;
             }).join('')}
           </div>
@@ -1055,7 +1109,7 @@ function openScannerModal(initialMode = 'inspect') {
     }
   }
 
-  function handleCode(raw) {
+  async function handleCode(raw) {
     const cleaned = String(raw || '').trim();
     if (!cleaned) return;
     let code = cleaned;
@@ -1080,12 +1134,12 @@ function openScannerModal(initialMode = 'inspect') {
     playScanBeep(true);
     let actionMsg = 'Inspected';
     if (activeMode === 'inbound') {
-      postStockMovement({ sku: item.sku, type: 'SCAN_STOCK_IN', delta: scanQty, ref: 'PRO-SCAN', note: 'Pro Scanner stock-in' });
-      actionMsg = `Stock-In +${scanQty} → On Hand: ${item.onHand}`;
+      const ok = await postStockMovement({ sku: item.sku, type: 'SCAN_STOCK_IN', delta: scanQty, ref: 'PRO-SCAN', note: 'Pro Scanner stock-in' });
+      actionMsg = ok ? `Stock-In +${scanQty} → On Hand: ${item.onHand}` : 'Stock-In cancelled';
       render();
     } else if (activeMode === 'outbound') {
-      postStockMovement({ sku: item.sku, type: 'SCAN_STOCK_OUT', delta: -scanQty, ref: 'PRO-SCAN', note: 'Pro Scanner stock-out' });
-      actionMsg = `Stock-Out -${scanQty} → On Hand: ${item.onHand}`;
+      const ok = await postStockMovement({ sku: item.sku, type: 'SCAN_STOCK_OUT', delta: -scanQty, ref: 'PRO-SCAN', note: 'Pro Scanner stock-out' });
+      actionMsg = ok ? `Stock-Out -${scanQty} → On Hand: ${item.onHand}` : 'Insufficient stock or cancelled';
       render();
     } else if (activeMode === 'batch') {
       const existing = batchQueue.find(r => r.sku === item.sku);
@@ -1096,9 +1150,17 @@ function openScannerModal(initialMode = 'inspect') {
     } else if (activeMode === 'relocate') {
       const targetBin = (document.getElementById('scanTargetBin')?.value || '').trim();
       if (targetBin) {
+        if (!requireAdminIfConnected()) return;
+        const prevLoc = item.location;
         item.location = targetBin;
-        EL_API.syncItem(item, true);
-        actionMsg = `Relocated to ${targetBin}`;
+        try {
+          await EL_API.syncItem(item, true);
+          actionMsg = `Relocated to ${targetBin}`;
+        } catch (err) {
+          item.location = prevLoc;
+          showToast(err?.message || 'Relocation save failed', 'rose');
+          actionMsg = 'Relocation failed';
+        }
         render();
       } else {
         actionMsg = 'Enter a Target Bin above to relocate on scan';
@@ -1222,6 +1284,8 @@ function render() {
   document.getElementById('navKitCount').textContent = state.kits.length;
   document.getElementById('navProjCount').textContent = state.projects.length;
   document.getElementById('navOrderCount').textContent = state.storeOrders.length;
+  const catalogSum = document.getElementById('sidebarCatalogSummary');
+  if (catalogSum) catalogSum.textContent = `${state.inventory.length} catalog items · ${EL_API.connected ? 'PostgreSQL' : 'Local'}`;
   const mbNav = document.getElementById('mobileBottomNav');
   if (mbNav) {
     mbNav.classList.toggle('hidden', state.mode !== 'ops');
@@ -1273,6 +1337,18 @@ function render() {
 // ==================== 1. OVERVIEW ====================
 
 function renderAccountWorkspace() {
+  if (EL_API.connected && !EL_API.user) {
+    return `
+      <div class="max-w-lg mx-auto mt-8 bg-white rounded-xl border border-slate-200 p-6 text-center space-y-3">
+        <div class="w-11 h-11 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
+        <h2 class="text-base font-semibold text-slate-900">Operations Admin Sign In Required</h2>
+        <p class="text-xs text-slate-500">Sign in with your administrator credentials to view and manage account profile, warehouse settings, security, and team access.</p>
+        <div class="pt-1 flex justify-center gap-2">
+          <button id="accAuthActionBtn" class="px-4 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Admin Sign In</button>
+        </div>
+      </div>
+    `;
+  }
   const ac = state.account;
   const LBL = 'block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1';
   return `
@@ -1453,9 +1529,14 @@ function renderOverview() {
             <button data-goto="projects" class="text-xs font-medium text-indigo-600 hover:text-indigo-700">Open Projects →</button>
           </div>
           <div class="divide-y divide-slate-100">
-            ${state.projects.map(p => {
+            ${state.projects.length === 0 ? `
+              <div class="p-6 text-center space-y-2.5 text-xs text-slate-500">
+                <div>No active school projects created yet.</div>
+                <button id="ovEmptyProjBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg inline-flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create First Project</button>
+              </div>
+            ` : state.projects.map(p => {
               const d = computeProjectDemand(p);
-              const pct = Math.round(((p.stageIndex + 1) / LIFECYCLE_STAGES.length) * 100);
+              const pct = Math.round((((p.stageIndex || 0) + 1) / LIFECYCLE_STAGES.length) * 100);
               return `
                 <div class="p-4 hover:bg-slate-50/70 transition cursor-pointer" data-open-project="${p.id}">
                   <div class="flex items-start justify-between gap-2">
@@ -1463,10 +1544,10 @@ function renderOverview() {
                       <div class="text-xs font-mono text-slate-400">${esc(p.code)} · ${esc(p.origin)}</div>
                       <div class="text-sm font-semibold text-slate-900 mt-0.5">${esc(p.name)}</div>
                     </div>
-                    <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-50 text-indigo-700 shrink-0">${LIFECYCLE_STAGES[p.stageIndex]}</span>
+                    <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-50 text-indigo-700 shrink-0">${LIFECYCLE_STAGES[p.stageIndex || 0] || p.stage || 'Lead'}</span>
                   </div>
                   <div class="mt-2.5 flex items-center gap-3 text-xs text-slate-600">
-                    <span>${p.schools.length} site(s)</span><span>•</span>
+                    <span>${(p.schools || []).length} site(s)</span><span>•</span>
                     <span>${d.totalCommonCrates} common crates</span><span>•</span>
                     <span>${d.totalUniversalCrates} universal crates</span>
                   </div>
@@ -1511,7 +1592,9 @@ function renderOverview() {
               <tr><th class="px-4 py-2.5 font-medium">Time</th><th class="px-4 py-2.5 font-medium">Type</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium text-right">Delta</th><th class="px-4 py-2.5 font-medium text-right">Balance</th><th class="px-4 py-2.5 font-medium">Ref / Note</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              ${state.stockLedger.slice(0, 5).map(m => `
+              ${state.stockLedger.length === 0
+                ? `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No stock movements logged yet. Use Quick Step +/-, Adjust, or Stocktake to post counts.</td></tr>`
+                : state.stockLedger.slice(0, 5).map(m => `
                 <tr>
                   <td class="px-4 py-2.5 font-mono text-slate-500 whitespace-nowrap">${esc(m.ts)}</td>
                   <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">${esc(m.type)}</span></td>
@@ -1896,16 +1979,22 @@ function renderSerialsTab() {
 }
 
 function renderStocktakeTab() {
-  const candidates = state.inventory.slice(0, 30);
+  const q = state.stocktakeSearch.trim().toLowerCase();
+  const candidates = state.inventory.filter(i =>
+    !q || i.name.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q) || (i.location || '').toLowerCase().includes(q)
+  ).slice(0, 60);
   const enteredCount = Object.keys(state.stocktakeDraft).filter(k => state.stocktakeDraft[k] !== '' && state.stocktakeDraft[k] != null).length;
   return `
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-slate-900">Physical Stocktake Count Sheet</h2>
-          <p class="text-xs text-slate-500">Enter physical counts manually or scan barcodes. Posting writes immutable Stock Ledger entries.</p>
+          <p class="text-xs text-slate-500">Search any item, enter physical counts, or scan barcodes. Posting writes immutable Stock Ledger entries.</p>
         </div>
-        <button id="postStocktakeBtn" ${enteredCount === 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white rounded-lg">Review & Post Count (${enteredCount})</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="stocktakeSearchInput" type="text" value="${esc(state.stocktakeSearch)}" placeholder="Filter SKU, name, rack…" class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
+          <button id="postStocktakeBtn" ${enteredCount === 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white rounded-lg">Review & Post Count (${enteredCount})</button>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
@@ -1963,6 +2052,16 @@ function renderLedgerTab() {
 // ==================== 3. DYNAMIC KIT BUILDER ====================
 function renderKitBuilder() {
   const kit = state.kits.find(k => k.id === state.kitSelectedId) || state.kits[0];
+  if (!kit) {
+    return `
+      <div class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div><h1 class="text-xl font-semibold text-slate-900">Dynamic Kit &amp; Prastuti Builder</h1><p class="text-sm text-slate-500">Build and version STEM kits linked directly to your catalog items.</p></div>
+          <button id="newKitBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create New Kit</button>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">No kit blueprints yet. Click <b>Create New Kit</b> to begin.</div>
+      </div>`;
+  }
   return `
     <div class="space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2058,10 +2157,36 @@ function renderKitBuilder() {
 // ==================== 4. PROJECT MANAGEMENT (FULL SUITE) ====================
 function renderProjects() {
   const proj = state.projects.find(p => p.id === state.projSelectedId) || state.projects[0];
+  if (!proj) {
+    return `
+      <div class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl font-semibold text-slate-900">School Projects &amp; Deployments</h1>
+            <p class="text-sm text-slate-500">Multi-school Prastuti demand engine, sourcing matrix, 3-tier stickers, site surveys &amp; packing QC.</p>
+          </div>
+          <button id="newProjBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start"><i data-lucide="plus" class="w-3.5 h-3.5"></i> New Project</button>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
+          <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto"><i data-lucide="folder-kanban" class="w-5 h-5"></i></div>
+          <div class="text-sm font-semibold text-slate-900">No Projects in Database Yet</div>
+          <p class="text-xs text-slate-500 max-w-md mx-auto">Create a customer school deployment or internal stock preparation batch to calculate Prastuti crates, detect stock conflicts, and generate 3-tier QR stickers.</p>
+          <button id="newProjEmptyBtn" class="px-4 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg inline-flex items-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create First Project</button>
+        </div>
+      </div>`;
+  }
+  if (!Array.isArray(proj.schools)) proj.schools = [];
+  if (!Array.isArray(proj.surveys)) proj.surveys = [];
+  if (!Array.isArray(proj.tasks)) proj.tasks = [];
+  if (!Array.isArray(proj.loans)) proj.loans = [];
+  if (!proj.reservations) proj.reservations = {};
+  if (!proj.sourcingOverrides) proj.sourcingOverrides = {};
+  if (!proj.printedStickers) proj.printedStickers = {};
+  if (proj.stageIndex == null) proj.stageIndex = Math.max(0, LIFECYCLE_STAGES.indexOf(proj.stage));
   const demand = computeProjectDemand(proj);
   const conflicts = computeCrossProjectConflicts();
   const stickers = buildThreeTierStickers(proj);
-  const allDeliveredAndSetup = proj.schools.every(s => s.delivered && s.setupDone);
+  const allDeliveredAndSetup = proj.schools.length > 0 && proj.schools.every(s => s.delivered && s.setupDone);
   const actualCost = (proj.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
   const margin = (proj.revenueINR || 0) - actualCost;
   const marginPct = proj.revenueINR > 0 ? Math.round((margin / proj.revenueINR) * 100) : 0;
@@ -2305,7 +2430,10 @@ function renderProjects() {
 
 // ==================== 5. STOREFRONT ADMIN ====================
 function renderStoreAdmin() {
-  const publishable = state.inventory.filter(i => i.stockVerified);
+  const sq = state.saCatalogSearch.trim().toLowerCase();
+  const publishable = state.inventory
+    .filter(i => !sq || i.name.toLowerCase().includes(sq) || i.sku.toLowerCase().includes(sq) || i.category.toLowerCase().includes(sq))
+    .slice(0, 60);
   return `
     <div class="space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2314,33 +2442,38 @@ function renderStoreAdmin() {
       </div>
       <div class="border-b border-slate-200 flex gap-6 text-sm">
         <button data-sa-sub="orders" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='orders'?'active':''}">Orders (${state.storeOrders.length})</button>
-        <button data-sa-sub="catalog" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='catalog'?'active':''}">Published Catalog</button>
-        
+        <button data-sa-sub="catalog" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='catalog'?'active':''}">Published Catalog (${state.inventory.filter(i => i.storefrontPublished).length})</button>
       </div>
       ${state.storeAdminSubTab === 'orders' ? `
         <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
-          ${state.storeOrders.map(o => `
+          ${state.storeOrders.length === 0 ? `<div class="p-8 text-center text-xs text-slate-400">No Customer Storefront orders yet. Orders submitted via UPI checkout will appear here.</div>` : state.storeOrders.map(o => `
             <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-mono text-xs font-semibold text-indigo-700">${esc(o.id)}</span>
+                  <span class="font-mono text-xs font-semibold text-indigo-700">${esc(o.code || o.id)}</span>
                   <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${o.status==='Dispatched'?'bg-teal-50 text-teal-700':o.status==='Confirmed'?'bg-indigo-50 text-indigo-700':'bg-amber-50 text-amber-700'}">${esc(o.status)}</span>
                   <span class="px-2 py-0.5 text-[10px] rounded bg-slate-100 text-slate-600">${esc(o.paymentStatus || 'UPI Pending')}</span>
                 </div>
-                <div class="text-sm font-semibold text-slate-900">${esc(o.customer)} <span class="font-normal text-xs text-slate-500">· ${esc(o.contact)}</span></div>
-                <div class="text-xs text-slate-600">${o.items.map(it => `${esc(it.name)} ×${it.qty}`).join(', ')} · <b>${formatINR(o.total)}</b></div>
+                <div class="text-sm font-semibold text-slate-900">${esc(o.customer)} <span class="font-normal text-xs text-slate-500">· ${esc(o.contact || o.phone || '')}</span></div>
+                <div class="text-xs text-slate-600">${(o.items || []).map(it => `${esc(it.name)} ×${it.qty}`).join(', ')} · <b>${formatINR(o.total)}</b></div>
               </div>
               <div class="flex gap-2">
-                ${o.status === 'Pending' ? `<button data-order-step="${o.id}:Confirmed" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">Confirm Order</button>` : ''}
-                ${o.status === 'Confirmed' ? `<button data-order-step="${o.id}:Dispatched" class="px-3 py-1.5 text-xs font-medium bg-teal-600 text-white rounded-lg">Dispatch & Deduct Stock</button>` : ''}
+                ${(o.status === 'Pending' || o.status === 'Pending Review') ? `<button data-order-step="${esc(o.id)}:Confirmed" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">Confirm Order</button>` : ''}
+                ${o.status === 'Confirmed' ? `<button data-order-step="${esc(o.id)}:Dispatched" class="px-3 py-1.5 text-xs font-medium bg-teal-600 text-white rounded-lg">Dispatch & Deduct Stock</button>` : ''}
                 ${o.status === 'Dispatched' ? `<span class="text-xs text-teal-700 font-medium">✓ Deducted in Ledger</span>` : ''}
               </div>
             </div>
           `).join('')}
         </div>
       ` : `
-        <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
-          ${publishable.map(item => `<div class="px-4 py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(item.name)} <span class="font-mono text-slate-400">${esc(item.sku)}</span></div><div class="text-slate-500">Available: <b class="font-mono">${getAvailable(item)}</b> · Price: <b class="font-mono">${formatINR(item.storePrice || 0)}</b></div></div><button data-toggle-pub="${esc(item.sku)}" class="px-3 py-1.5 rounded-lg font-medium ${item.storefrontPublished ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700'}">${item.storefrontPublished ? 'Published' : 'Publish to Store'}</button></div>`).join('')}
+        <div class="space-y-3">
+          <div class="bg-white p-3 rounded-xl border border-slate-200 flex items-center gap-2">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+            <input id="saCatalogSearch" type="text" value="${esc(state.saCatalogSearch)}" placeholder="Search any catalog SKU or item name to publish to Customer Store…" class="flex-1 text-xs focus:outline-none" />
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+            ${publishable.map(item => `<div class="px-4 py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(item.name)} <span class="font-mono text-slate-400">${esc(item.sku)}</span></div><div class="text-slate-500">${item.stockVerified ? `Available: <b class="font-mono">${getAvailable(item)}</b>` : '<span class="text-amber-600">Pending Stocktake</span>'} · Store Price: <b class="font-mono">${formatINR(item.storePrice || 250)}</b></div></div><button data-toggle-pub="${esc(item.sku)}" class="px-3 py-1.5 rounded-lg font-medium ${item.storefrontPublished ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${item.storefrontPublished ? '✓ Published' : 'Publish to Store'}</button></div>`).join('')}
+          </div>
         </div>
       `}
     </div>
@@ -2349,7 +2482,7 @@ function renderStoreAdmin() {
 
 // ==================== 6. CUSTOMER STOREFRONT (WITH UPI QR CHECKOUT) ====================
 function renderCustomerStorefront() {
-  const products = state.inventory.filter(i => i.storefrontPublished && i.stockVerified);
+  const products = state.inventory.filter(i => i.storefrontPublished);
   const cats = ['All', ...Array.from(new Set(products.map(p => p.category)))];
   const q = state.storeSearch.trim().toLowerCase();
   const visible = products.filter(p => (state.storeCat === 'All' || p.category === state.storeCat) && (!q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)));
@@ -2371,19 +2504,24 @@ function renderCustomerStorefront() {
           <div class="flex flex-wrap gap-1.5">${cats.map(c => `<button data-sf-cat="${esc(c)}" class="px-3 py-2 text-xs font-medium rounded-lg border ${state.storeCat===c?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200'}">${esc(c)}</button>`).join('')}</div>
         </div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${visible.map(p => {
+          ${visible.length === 0 ? `
+            <div class="sm:col-span-2 lg:col-span-3 bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500 space-y-2">
+              <div class="font-semibold text-slate-800 text-sm">No published storefront items match the current view.</div>
+              <p>Sign in as Operations Admin → go to <b>Store &amp; Orders → Published Catalog</b> (or check <b>Visible in Storefront</b> when adding/editing a verified item) to publish items to the store.</p>
+            </div>
+          ` : visible.map(p => {
             const avail = getAvailable(p);
             return `
               <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 hover:border-indigo-300 transition">
                 <div class="space-y-3">
                   ${itemThumbHtml(p, 'h-40')}
-                  <div class="flex items-center justify-between"><span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-indigo-50 text-indigo-700">${esc(p.category)}</span><span class="text-[11px] font-medium ${avail > 0 ? 'text-teal-700' : 'text-rose-600'}">${avail > 0 ? `${avail} in stock` : 'Out of stock'}</span></div>
+                  <div class="flex items-center justify-between"><span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-indigo-50 text-indigo-700">${esc(p.category)}</span><span class="text-[11px] font-medium ${!p.stockVerified ? 'text-amber-600' : avail > 0 ? 'text-teal-700' : 'text-rose-600'}">${!p.stockVerified ? 'Pending Stocktake' : avail > 0 ? `${avail} in stock` : 'Out of stock'}</span></div>
                   <h3 class="text-base font-semibold text-slate-900">${esc(p.name)}</h3>
                   <p class="text-xs text-slate-500 leading-relaxed">${esc(p.description || 'Experimind Labs verified hardware & educational kit.')}</p>
                 </div>
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
                   <div class="text-lg font-bold text-slate-900 tabular">${formatINR(p.storePrice || 499)}</div>
-                  <button data-add-cart="${esc(p.sku)}" ${avail <= 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg">Add to Cart</button>
+                  <button data-add-cart="${esc(p.sku)}" ${!p.stockVerified || avail <= 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg">Add to Cart</button>
                 </div>
               </div>
             `;
@@ -2432,12 +2570,20 @@ function openUpiCheckoutModal(order) {
     try { navigator.clipboard.writeText(UPI_VPA); } catch (_) {}
     showToast(`Copied ${UPI_VPA}`, 'indigo');
   };
-  document.getElementById('utrForm').onsubmit = e => {
+  document.getElementById('utrForm').onsubmit = async e => {
     e.preventDefault();
     const utr = new FormData(e.target).get('utr').trim();
+    if (EL_API.connected) {
+      try {
+        await EL_API.req(`/api/store/orders/${encodeURIComponent(order.id)}/utr`, { method: 'POST', body: { utr } });
+      } catch (err) {
+        showToast(err.message, 'amber');
+      }
+    }
+    order.upiUtr = utr;
     order.paymentStatus = `UPI Submitted (UTR ${utr})`;
     closeModal();
-    showToast(`Payment reference saved for ${order.id}!`, 'teal');
+    showToast(`Payment reference saved for ${order.code || order.id}!`, 'teal');
     render();
   };
 }
@@ -2465,7 +2611,7 @@ function renderCartDrawer() {
       <button id="placeOrderBtn" class="w-full py-2.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Place Order & Pay via UPI QR</button>
     </div>
   `;
-  footer.querySelector('#placeOrderBtn').addEventListener('click', () => {
+  footer.querySelector('#placeOrderBtn').addEventListener('click', async () => {
     const customer = footer.querySelector('#checkoutName').value.trim() || 'Walk-in Customer';
     const contact = footer.querySelector('#checkoutContact').value.trim() || '+91 90000 00000';
     const orderItems = state.cart.map(c => {
@@ -2473,10 +2619,18 @@ function renderCartDrawer() {
       if (it) it.reserved = (it.reserved || 0) + c.qty;
       return { sku: c.sku, name: it?.name || c.sku, qty: c.qty, price: it?.storePrice || 499 };
     });
-    const orderId = 'ORD-2026-' + (104 + state.storeOrders.length);
-    const newOrder = { id: orderId, date: nowStamp().slice(0,10), customer, contact, email: '', items: orderItems, total, status: 'Pending', paymentStatus: 'Awaiting UPI Payment', stockDeducted: false };
+    const orderId = 'ORD-2026-' + String(Date.now()).slice(-4);
+    const newOrder = { id: orderId, code: orderId, date: nowStamp().slice(0,10), customer, contact, phone: contact, email: '', items: orderItems, total, status: 'Pending', paymentStatus: 'Awaiting UPI Payment', stockDeducted: false };
+    if (EL_API.connected) {
+      try {
+        const savedOrd = await EL_API.req('/api/store/orders', { method: 'POST', body: newOrder });
+        Object.assign(newOrder, savedOrd);
+      } catch (err) {
+        showToast(err.message, 'rose');
+        return;
+      }
+    }
     state.storeOrders.unshift(newOrder);
-    EL_API.syncOrder(newOrder);
     state.cart = [];
     document.getElementById('cartDrawer').classList.add('hidden');
     render();
@@ -2492,13 +2646,23 @@ function bindViewEvents() {
   document.querySelectorAll('[data-goto]').forEach(btn => btn.addEventListener('click', () => { state.tab = btn.dataset.goto; if (btn.dataset.sub) state.invSubTab = btn.dataset.sub; render(); }));
   document.querySelectorAll('[data-open-project]').forEach(el => el.addEventListener('click', () => { state.projSelectedId = el.dataset.openProject; state.tab = 'projects'; render(); }));
   document.getElementById('ovNewProjBtn')?.addEventListener('click', openNewProjectModal);
+  document.getElementById('ovEmptyProjBtn')?.addEventListener('click', openNewProjectModal);
   document.getElementById('newProjBtn')?.addEventListener('click', openNewProjectModal);
+  document.getElementById('newProjEmptyBtn')?.addEventListener('click', openNewProjectModal);
   document.getElementById('ovScanBtn')?.addEventListener('click', openScannerModal);
   document.getElementById('invScanBtn')?.addEventListener('click', openScannerModal);
-
-
+  document.getElementById('addItemBtn')?.addEventListener('click', () => openItemModal());
+  document.querySelectorAll('[data-edit-sku]').forEach(b => b.addEventListener('click', () => {
+    const it = getItemBySku(b.dataset.editSku);
+    if (it) openItemModal(it);
+  }));
+  document.querySelectorAll('[data-move-sku]').forEach(b => b.addEventListener('click', () => {
+    const it = getItemBySku(b.dataset.moveSku);
+    if (it) openStockMoveModal(it);
+  }));
 
   function confirmDeleteItem(sku) {
+    if (!requireAdminIfConnected(() => confirmDeleteItem(sku))) return;
     const it = getItemBySku(sku);
     if (!it) return;
     openModal(`
@@ -2512,9 +2676,16 @@ function bindViewEvents() {
       </div>`, 'max-w-sm');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('confirmDelBtn').onclick = () => {
+    document.getElementById('confirmDelBtn').onclick = async () => {
+      if (EL_API.connected) {
+        try {
+          await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'DELETE' });
+        } catch (err) {
+          showToast(err.message || 'Delete failed', 'rose');
+          return;
+        }
+      }
       state.inventory = state.inventory.filter(x => x.sku !== it.sku);
-      if (EL_API.connected) EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'DELETE' }).catch(() => {});
       closeModal(); showToast(`Deleted ${it.sku} from Inventory`, 'amber'); render();
     };
   }
@@ -2587,23 +2758,26 @@ function bindViewEvents() {
   });
 
   // V4.2 Card Bindings: Inline Quick Stock Stepper, Quick Relocate Modal, Item Detail Drawer
-  document.querySelectorAll('[data-qstep-inc]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('[data-qstep-inc]').forEach(btn => btn.addEventListener('click', async () => {
     const sku = btn.dataset.qstepInc;
     const stepInp = document.querySelector(`[data-qstep-val="${CSS.escape(sku)}"]`);
     const qty = Math.max(1, Number(stepInp?.value || 1));
-    postStockMovement({ sku, type: 'QUICK_STOCK_IN', delta: qty, ref: 'CARD-STEP', note: `Quick +${qty} from inventory card` });
-    showToast(`+${qty} added to ${sku}`, 'teal');
-    render();
+    if (await postStockMovement({ sku, type: 'QUICK_STOCK_IN', delta: qty, ref: 'CARD-STEP', note: `Quick +${qty} from inventory card` })) {
+      showToast(`+${qty} added to ${sku}`, 'teal');
+      render();
+    }
   }));
-  document.querySelectorAll('[data-qstep-dec]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('[data-qstep-dec]').forEach(btn => btn.addEventListener('click', async () => {
     const sku = btn.dataset.qstepDec;
     const stepInp = document.querySelector(`[data-qstep-val="${CSS.escape(sku)}"]`);
     const qty = Math.max(1, Number(stepInp?.value || 1));
-    postStockMovement({ sku, type: 'QUICK_STOCK_OUT', delta: -qty, ref: 'CARD-STEP', note: `Quick -${qty} from inventory card` });
-    showToast(`-${qty} deducted from ${sku}`, 'amber');
-    render();
+    if (await postStockMovement({ sku, type: 'QUICK_STOCK_OUT', delta: -qty, ref: 'CARD-STEP', note: `Quick -${qty} from inventory card` })) {
+      showToast(`-${qty} deducted from ${sku}`, 'amber');
+      render();
+    }
   }));
   document.querySelectorAll('[data-relocate-sku]').forEach(btn => btn.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     const it = getItemBySku(btn.dataset.relocateSku);
     if (!it) return;
     openModal(`
@@ -2616,11 +2790,17 @@ function bindViewEvents() {
       </form>`, 'max-w-sm');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('editDeleteBtn')?.addEventListener('click', () => { closeModal(); confirmDeleteItem(it.sku); });
-    document.getElementById('relocForm').onsubmit = e => {
+    document.getElementById('relocForm').onsubmit = async e => {
       e.preventDefault();
-      it.location = new FormData(e.target).get('loc').trim() || it.location;
-      EL_API.syncItem(it, true);
+      const newLoc = new FormData(e.target).get('loc').trim() || it.location;
+      if (EL_API.connected) {
+        try {
+          const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: newLoc } });
+          Object.assign(it, updated);
+        } catch (err) { showToast(err.message, 'rose'); return; }
+      } else {
+        it.location = newLoc;
+      }
       closeModal(); showToast(`Relocated ${it.sku} to ${it.location}`, 'teal'); render();
     };
   }));
@@ -2663,11 +2843,7 @@ function bindViewEvents() {
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('detEditBtn').onclick = () => { closeModal(); openItemModal(it); };
     document.getElementById('detLabelBtn').onclick = () => { closeModal(); openLabelModal(it.sku, it.name, `${it.location} · ${it.category}`); };
-    document.getElementById('detDeleteBtn').onclick = () => {
-      state.inventory = state.inventory.filter(x => x.sku !== it.sku);
-      if (EL_API.connected) EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'DELETE' }).catch(() => {});
-      closeModal(); showToast(`Removed ${it.sku} from catalog`, 'amber'); render();
-    };
+    document.getElementById('detDeleteBtn').onclick = () => { closeModal(); confirmDeleteItem(it.sku); };
   }));
 
   // V4 Event Bindings: Location filter, Sort, Label Format toggle, Label Studio, Safety Stock, Rack Map, Purchase Requests, Prep Orders
@@ -2682,34 +2858,59 @@ function bindViewEvents() {
     state.invPage = 1;
     render();
   }));
-  document.querySelectorAll('[data-pr-approve]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-pr-approve]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
     const pr = state.purchaseRequests.find(x => x.id === b.dataset.prApprove);
-    if (pr) { pr.status = 'Approved'; showToast(`Approved ${pr.id}`, 'teal'); render(); }
+    if (!pr) return;
+    if (EL_API.connected) {
+      try { await EL_API.req(`/api/purchase-requests/${encodeURIComponent(pr.id)}/approve`, { method: 'POST' }); }
+      catch (err) { showToast(err.message, 'rose'); return; }
+    }
+    pr.status = 'Approved'; showToast(`Approved ${pr.id}`, 'teal'); render();
   }));
-  document.querySelectorAll('[data-pr-receive]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-pr-receive]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
     const pr = state.purchaseRequests.find(x => x.id === b.dataset.prReceive);
-    if (pr && pr.status !== 'Received') {
+    if (!pr || pr.status === 'Received') return;
+    if (EL_API.connected) {
+      try {
+        await EL_API.req(`/api/purchase-requests/${encodeURIComponent(pr.id)}/receive`, { method: 'POST' });
+        await EL_API.init();
+        showToast(`Goods received: +${pr.qty} ${pr.sku} added to Stock Ledger`, 'teal');
+        return;
+      } catch (err) { showToast(err.message, 'rose'); return; }
+    }
+    if (await postStockMovement({ sku: pr.sku, type: 'GOODS_RECEIPT', delta: pr.qty, ref: pr.id, note: `Received from ${pr.supplier}` })) {
       pr.status = 'Received';
-      postStockMovement({ sku: pr.sku, type: 'GOODS_RECEIPT', delta: pr.qty, ref: pr.id, note: `Received from ${pr.supplier}` });
       showToast(`Goods received: +${pr.qty} ${pr.sku} added to Stock Ledger`, 'teal');
       render();
     }
   }));
-  document.querySelectorAll('[data-prep-complete]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-prep-complete]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
     const po = state.prepOrders.find(x => x.id === b.dataset.prepComplete);
-    if (po && po.status !== 'Completed') {
-      po.status = 'Completed';
-      postStockMovement({ sku: po.inputSku, type: 'PREP_CONSUMPTION', delta: -po.inputQty, ref: po.id, note: `${po.process} input consumed` });
-      postStockMovement({ sku: po.outputSku, type: 'PREP_OUTPUT', delta: po.outputQty, ref: po.id, note: `${po.process} finished stock added` });
-      showToast(`Prep ${po.id} completed — finished stock added to Ledger`, 'teal');
-      render();
+    if (!po || po.status === 'Completed') return;
+    if (EL_API.connected) {
+      try {
+        await EL_API.req(`/api/prep-orders/${encodeURIComponent(po.id)}/complete`, { method: 'POST' });
+        await EL_API.init();
+        showToast(`Prep ${po.id} completed — finished stock added to Ledger`, 'teal');
+        return;
+      } catch (err) { showToast(err.message, 'rose'); return; }
     }
+    const okIn = await postStockMovement({ sku: po.inputSku, type: 'PREP_CONSUMPTION', delta: -po.inputQty, ref: po.id, note: `${po.process} input consumed` });
+    if (!okIn) return;
+    await postStockMovement({ sku: po.outputSku, type: 'PREP_OUTPUT', delta: po.outputQty, ref: po.id, note: `${po.process} finished stock added` });
+    po.status = 'Completed';
+    showToast(`Prep ${po.id} completed — finished stock added to Ledger`, 'teal');
+    render();
   }));
   document.getElementById('newPrBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">New Purchase Request</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="prForm" class="p-5 space-y-3 text-xs">
-        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Item</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.slice(0, 80).map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
+        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Item</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
         <div class="grid grid-cols-2 gap-3">
           <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Quantity</label><input name="qty" type="number" min="1" value="25" required class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" /></div>
           <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Mode</label><select name="mode" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>Project-Specific</option><option>General Replenishment</option></select></div>
@@ -2722,21 +2923,27 @@ function bindViewEvents() {
       </form>`, 'max-w-md');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('prForm').onsubmit = e => {
+    document.getElementById('prForm').onsubmit = async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const it = getItemBySku(fd.get('sku'));
-      state.purchaseRequests.unshift({
-        id: 'PR-2026-00' + (state.purchaseRequests.length + 1),
+      const pr = {
+        id: 'PR-' + Date.now(),
         sku: it.sku, itemName: it.name, qty: Number(fd.get('qty')),
         mode: fd.get('mode'), purpose: fd.get('mode') === 'Project-Specific' ? (state.projects[0]?.code || 'Project') : 'General Stock',
         supplier: fd.get('supplier'), estCost: Number(fd.get('estCost') || 0),
         status: 'Pending Approval', createdAt: new Date().toISOString().slice(0, 10)
-      });
+      };
+      if (EL_API.connected) {
+        try { await EL_API.req('/api/purchase-requests', { method: 'POST', body: pr }); }
+        catch (err) { showToast(err.message, 'rose'); return; }
+      }
+      state.purchaseRequests.unshift(pr);
       closeModal(); showToast('Purchase Request created', 'teal'); render();
     };
   });
   document.getElementById('newPrepBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">New In-House Prep Order</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="prepForm" class="p-5 space-y-3 text-xs">
@@ -2745,38 +2952,44 @@ function bindViewEvents() {
           <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Project / Stock Ref</label><input name="ref" value="Internal Stock Prep" class="w-full px-3 py-2 border border-slate-200 rounded-lg" /></div>
         </div>
         <div class="grid grid-cols-3 gap-2">
-          <div class="col-span-2"><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Input Raw SKU</label><select name="inSku" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.slice(0, 60).map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
+          <div class="col-span-2"><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Input Raw SKU</label><select name="inSku" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
           <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Input Qty</label><input name="inQty" type="number" min="1" value="2" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg font-mono" /></div>
         </div>
         <div class="grid grid-cols-3 gap-2">
-          <div class="col-span-2"><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Output Finished SKU</label><select name="outSku" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.slice(0, 60).map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
+          <div class="col-span-2"><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Output Finished SKU</label><select name="outSku" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
           <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Output Qty</label><input name="outQty" type="number" min="1" value="10" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg font-mono" /></div>
         </div>
         <div class="flex justify-end gap-2 pt-2"><button type="button" id="mCancel" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-1.5 bg-slate-900 text-white rounded-lg font-medium">Create Prep Order</button></div>
       </form>`, 'max-w-md');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('prepForm').onsubmit = e => {
+    document.getElementById('prepForm').onsubmit = async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const inIt = getItemBySku(fd.get('inSku')), outIt = getItemBySku(fd.get('outSku'));
-      state.prepOrders.unshift({
-        id: 'PREP-2026-00' + (state.prepOrders.length + 1),
+      const po = {
+        id: 'PREP-' + Date.now(),
         process: fd.get('process'), projectRef: fd.get('ref'),
         inputSku: inIt.sku, inputName: inIt.name, inputQty: Number(fd.get('inQty')),
         outputSku: outIt.sku, outputName: outIt.name, outputQty: Number(fd.get('outQty')),
         status: 'Planned', createdAt: new Date().toISOString().slice(0, 10)
-      });
+      };
+      if (EL_API.connected) {
+        try { await EL_API.req('/api/prep-orders', { method: 'POST', body: po }); }
+        catch (err) { showToast(err.message, 'rose'); return; }
+      }
+      state.prepOrders.unshift(po);
       closeModal(); showToast('In-House Prep Order created', 'teal'); render();
     };
   });
-
 
   // Inventory
   document.querySelectorAll('[data-inv-sub]').forEach(b => b.addEventListener('click', () => { state.invSubTab = b.dataset.invSub; render(); }));
   document.getElementById('viewGridBtn')?.addEventListener('click', () => { state.invViewMode = 'grid'; state.invPage = 1; render(); });
   document.getElementById('viewTableBtn')?.addEventListener('click', () => { state.invViewMode = 'table'; state.invPage = 1; render(); });
-  document.getElementById('invSearchInput')?.addEventListener('input', e => { state.invSearch = e.target.value; state.invPage = 1; render(); document.getElementById('invSearchInput')?.focus(); });
+  document.getElementById('invSearchInput')?.addEventListener('input', e => { state.invSearch = e.target.value; state.invPage = 1; render(); const el = document.getElementById('invSearchInput'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+  document.getElementById('stocktakeSearchInput')?.addEventListener('input', e => { state.stocktakeSearch = e.target.value; render(); const el = document.getElementById('stocktakeSearchInput'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+  document.getElementById('saCatalogSearch')?.addEventListener('input', e => { state.saCatalogSearch = e.target.value; render(); const el = document.getElementById('saCatalogSearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
   document.getElementById('invCatSelect')?.addEventListener('change', e => { state.invCat = e.target.value; state.invPage = 1; render(); });
   document.getElementById('invStatusSelect')?.addEventListener('change', e => { state.invStatus = e.target.value; state.invPage = 1; render(); });
   document.getElementById('invPrevPage')?.addEventListener('click', () => { state.invPage--; render(); });
@@ -2800,6 +3013,7 @@ function bindViewEvents() {
 
   // Bulk CSV Import
   document.getElementById('importInvCsvBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected(() => document.getElementById('importInvCsvBtn')?.click())) return;
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Bulk CSV Import</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="csvImpForm" class="p-5 space-y-3 text-xs">
@@ -2818,20 +3032,36 @@ function bindViewEvents() {
       r.onload = () => { document.getElementById('csvPasteArea').value = r.result; };
       r.readAsText(f);
     };
-    document.getElementById('csvImpForm').onsubmit = e => {
+    document.getElementById('csvImpForm').onsubmit = async e => {
       e.preventDefault();
+      if (!requireAdminIfConnected()) return;
       const lines = document.getElementById('csvPasteArea').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      let added = 0;
+      const parsed = [];
       for (const ln of lines) {
         const [sku, name, cat, loc] = ln.split(',').map(s => (s || '').trim());
         if (!sku || !name || sku.toLowerCase() === 'sku') continue;
-        if (!getItemBySku(sku)) {
-          state.inventory.unshift({ id: 'item-' + Date.now() + '-' + added, sku, name, description: '', category: cat || 'General', unit: 'pcs', location: loc || 'Main Store', imageUrl: '', minStock: 10, stockVerified: false, onHand: null, reserved: 0, serialTracked: false, storefrontPublished: false, storePrice: null });
-          added++;
+        if (!getItemBySku(sku) && !parsed.some(x => x.sku === sku)) {
+          parsed.push({ id: 'item-' + Date.now() + '-' + parsed.length, sku, name, description: '', category: cat || 'General', unit: 'pcs', location: loc || 'Main Store', imageUrl: '', minStock: 10, stockVerified: false, onHand: null, reserved: 0, serialTracked: false, storefrontPublished: false, storePrice: null });
         }
       }
+      if (!parsed.length) { showToast('No new valid SKUs found in CSV input', 'amber'); return; }
+      if (EL_API.connected) {
+        const res = await fetch('/api/inventory/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: parsed })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.error || 'CSV import failed', 'rose');
+          return;
+        }
+        await EL_API.init();
+      } else {
+        state.inventory.unshift(...parsed);
+      }
       closeModal();
-      showToast(`Imported ${added} new item(s) (Pending Stocktake)`, 'teal');
+      showToast(`Imported ${parsed.length} new item(s) (Pending Stocktake)`, 'teal');
       render();
     };
   });
@@ -2844,6 +3074,7 @@ function bindViewEvents() {
 
   // Add / Edit Item Modal (with Image URL + Local Image Upload)
   function openItemModal(existingItem = null) {
+    if (!requireAdminIfConnected(() => openItemModal(existingItem))) return;
     const isEdit = !!existingItem;
     const it = existingItem || {};
     let modalTab = 'details';
@@ -2853,7 +3084,7 @@ function bindViewEvents() {
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
         <div>
           <h3 class="font-semibold text-sm text-slate-900">${isEdit ? 'Edit Item — ' + esc(it.sku) : 'Add New Inventory Item'}</h3>
-          <div class="text-[11px] text-slate-500">${isEdit ? esc(it.name) : 'New items default to Pending Stocktake until physically counted.'}</div>
+          <div class="text-[11px] text-slate-500">${isEdit ? esc(it.name) : 'Leave Initial Stock blank for Pending Stocktake, or enter a verified opening count.'}</div>
         </div>
         <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
@@ -2906,7 +3137,7 @@ function bindViewEvents() {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Storefront Sale Price (₹)</label>
               <input name="storePrice" type="number" min="0" step="1" value="${it.storePrice ?? ''}" placeholder="Leave blank if not sold" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
@@ -2915,6 +3146,15 @@ function bindViewEvents() {
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Assigned Kit / Program</label>
               <input name="assignedKit" value="${esc(it.assignedKit || '')}" placeholder="e.g. Prastuti Science Grade 8" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
             </div>
+            ${!isEdit ? `
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Initial Stock Qty (Optional)</label>
+              <input name="initialStock" type="number" min="0" step="1" placeholder="Pending Stocktake" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+            </div>` : `
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current On-Hand</label>
+              <input readonly value="${it.stockVerified ? ((it.onHand ?? 0) + ' ' + esc(it.unit || 'pcs')) : 'Pending Stocktake'}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500 font-mono" />
+            </div>`}
           </div>
 
           <!-- Item Photo with Preview & Upload -->
@@ -2962,7 +3202,7 @@ function bindViewEvents() {
             <div>${isEdit ? '<button type="button" id="editDeleteBtn" class="px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg font-medium border border-rose-200">Delete Item</button>' : ''}</div>
             <div class="flex gap-2">
               <button type="button" id="mCancel" class="px-3.5 py-2 border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
-              <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">${isEdit ? 'Save Changes' : 'Add to Inventory'}</button>
+              <button type="submit" id="itemFormSubmitBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">${isEdit ? 'Save Changes' : 'Add to Inventory'}</button>
             </div>
           </div>
         </div>
@@ -2979,6 +3219,8 @@ function bindViewEvents() {
 
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
+    const editDel = document.getElementById('editDeleteBtn');
+    if (editDel) editDel.onclick = () => { closeModal(); confirmDeleteItem(it.sku); };
     document.querySelectorAll('.im-tab').forEach(btn => btn.addEventListener('click', () => {
       modalTab = btn.dataset.imTab;
       document.querySelectorAll('.im-tab').forEach(x => {
@@ -3000,47 +3242,176 @@ function bindViewEvents() {
       r.readAsDataURL(f);
     };
 
-    document.getElementById('itemForm').onsubmit = e => {
+    document.getElementById('itemForm').onsubmit = async e => {
       e.preventDefault();
+      if (!requireAdminIfConnected()) return;
+      const submitBtn = document.getElementById('itemFormSubmitBtn');
       const fd = new FormData(e.target);
+      const sku = isEdit ? existingItem.sku : (fd.get('sku')?.toString().trim() || '');
+      if (!isEdit && (!sku || getItemBySku(sku))) {
+        showToast(!sku ? 'SKU is required' : `SKU ${sku} already exists`, 'rose');
+        return;
+      }
       const patch = {
-        name: fd.get('name').trim(),
-        category: fd.get('category').trim(),
+        name: fd.get('name').toString().trim(),
+        category: fd.get('category').toString().trim(),
         unit: fd.get('unit') || 'pcs',
-        description: fd.get('description').trim(),
-        location: fd.get('location').trim() || 'Main Store',
+        description: fd.get('description').toString().trim(),
+        location: fd.get('location').toString().trim() || 'Main Store',
         minStock: Number(fd.get('minStock') || 5),
         unitPrice: fd.get('unitPrice') ? Number(fd.get('unitPrice')) : null,
         storePrice: fd.get('storePrice') ? Number(fd.get('storePrice')) : null,
-        assignedKit: fd.get('assignedKit').trim(),
-        imageUrl: fd.get('imageUrl').trim(),
+        assignedKit: fd.get('assignedKit').toString().trim(),
+        imageUrl: fd.get('imageUrl').toString().trim(),
         storefrontPublished: fd.get('storefrontPublished') === 'on',
         isCommon: fd.get('isCommon') === 'on',
         serialTracked: fd.get('serialTracked') === 'on',
-        mpn: fd.get('mpn').trim(),
-        manufacturer: fd.get('manufacturer').trim(),
-        footprint: fd.get('footprint').trim(),
+        mpn: fd.get('mpn').toString().trim(),
+        manufacturer: fd.get('manufacturer').toString().trim(),
+        footprint: fd.get('footprint').toString().trim(),
         mountingType: fd.get('mountingType'),
-        datasheetUrl: fd.get('datasheetUrl').trim()
+        datasheetUrl: fd.get('datasheetUrl').toString().trim()
       };
-      let saved;
-      if (isEdit) {
-        Object.assign(existingItem, patch);
-        saved = existingItem;
-        showToast(`Updated ${existingItem.sku}`, 'teal');
+      if (!isEdit) {
+        const initRaw = fd.get('initialStock')?.toString().trim() || '';
+        if (initRaw !== '') {
+          patch.onHand = Math.max(0, Math.round(Number(initRaw)));
+          patch.stockVerified = true;
+        } else {
+          patch.onHand = null;
+          patch.stockVerified = false;
+        }
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        let saved = isEdit ? { ...existingItem, ...patch } : { sku, ...patch, reserved: 0 };
+        if (EL_API.connected) {
+          if (saved.imageUrl && saved.imageUrl.startsWith('data:image/')) {
+            try { saved.imageUrl = await EL_API.uploadImageDataUrl(saved.imageUrl, saved.sku); } catch {}
+          }
+          const persisted = await EL_API.syncItem(saved, isEdit);
+          if (persisted) saved = { ...saved, ...persisted };
+          if (!isEdit && saved.stockVerified) {
+            state.stockLedger.unshift({
+              id: 'LED-' + Date.now(),
+              ts: new Date().toISOString().replace('T', ' ').slice(0, 16),
+              actor: state.currentUser?.name || 'Admin',
+              type: 'OPENING_STOCKTAKE',
+              sku: saved.sku,
+              itemName: saved.name,
+              delta: saved.onHand ?? 0,
+              before: 0,
+              after: saved.onHand ?? 0,
+              ref: 'INIT',
+              note: 'Opening stock recorded on item creation'
+            });
+          }
+        }
+        if (isEdit) {
+          Object.assign(existingItem, saved);
+          showToast(`Updated ${existingItem.sku}`, 'teal');
+        } else {
+          state.inventory.unshift(saved);
+          showToast(`Added ${saved.sku}${saved.stockVerified ? ` (${saved.onHand} ${saved.unit})` : ' (Pending Stocktake)'}`, 'teal');
+        }
+        closeModal();
+        render();
+      } catch (err) {
+        showToast(err?.message || 'Failed to save item', 'rose');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    };
+  }
+
+  function openStockMoveModal(item) {
+    if (!item) return;
+    if (!requireAdminIfConnected(() => openStockMoveModal(item))) return;
+    openModal(`
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+        <div>
+          <h3 class="font-semibold text-sm text-slate-900">Adjust Stock — ${esc(item.sku)}</h3>
+          <div class="text-[11px] text-slate-500">${esc(item.name)} · Current: <span class="font-mono font-semibold">${item.stockVerified ? ((item.onHand ?? 0) + ' ' + esc(item.unit || 'pcs')) : 'Pending Stocktake'}</span></div>
+        </div>
+        <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="stockMoveForm" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Action</label>
+            <select id="smAction" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+              <option value="INBOUND_GRN">Stock In (+ Add Qty)</option>
+              <option value="MANUAL_ADJUST">Stock Out (- Deduct Qty)</option>
+              <option value="STOCKTAKE">Set Physical Count (= Exact Qty)</option>
+            </select>
+          </div>
+          <div>
+            <label id="smQtyLbl" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity (${esc(item.unit || 'pcs')})</label>
+            <input id="smQty" type="number" min="0" required value="1" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Reference Code</label>
+            <input id="smRef" value="ADJ-${String(Date.now()).slice(-4)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Reason / Note</label>
+            <input id="smNote" placeholder="e.g. Received shipment / damaged / count" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" id="mCancel" class="px-3.5 py-2 border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" id="smSubmitBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">Post Adjustment</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('mClose').onclick = closeModal;
+    document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('smAction').onchange = e => {
+      const lbl = document.getElementById('smQtyLbl');
+      const qtyInp = document.getElementById('smQty');
+      if (e.target.value === 'STOCKTAKE') {
+        lbl.textContent = `Physical Count (${item.unit || 'pcs'})`;
+        qtyInp.value = item.onHand ?? 0;
       } else {
-        const sku = fd.get('sku').trim();
-        if (getItemBySku(sku)) { showToast('SKU already exists', 'rose'); return; }
-        saved = { sku, ...patch, stockVerified: false, onHand: null, reserved: 0 };
-        state.inventory.unshift(saved);
-        showToast(`Added ${sku} (Pending Stocktake)`, 'teal');
+        lbl.textContent = `Quantity (${item.unit || 'pcs'})`;
+        qtyInp.value = 1;
       }
-      if (saved && EL_API.connected) {
-        if (saved.imageUrl && saved.imageUrl.startsWith('data:image/')) {
-          EL_API.uploadImageDataUrl(saved.imageUrl, saved.sku).then(url => { saved.imageUrl = url; EL_API.syncItem(saved, isEdit); }).catch(() => EL_API.syncItem(saved, isEdit));
-        } else { EL_API.syncItem(saved, isEdit); }
+    };
+    document.getElementById('stockMoveForm').onsubmit = async e => {
+      e.preventDefault();
+      const action = document.getElementById('smAction').value;
+      const qty = Math.max(0, Math.round(Number(document.getElementById('smQty').value || 0)));
+      const ref = document.getElementById('smRef').value.trim() || 'ADJ';
+      const note = document.getElementById('smNote').value.trim();
+      let delta = 0;
+      if (action === 'INBOUND_GRN') delta = qty;
+      else if (action === 'MANUAL_ADJUST') delta = -qty;
+      else delta = qty - (item.onHand ?? 0);
+      if (action !== 'STOCKTAKE' && delta === 0) {
+        showToast('Enter a quantity greater than 0', 'amber');
+        return;
       }
-      closeModal(); render();
+      const btn = document.getElementById('smSubmitBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const ok = await postStockMovement({
+          sku: item.sku,
+          type: action,
+          delta,
+          ref,
+          note: note || (action === 'STOCKTAKE' ? 'Direct physical count adjustment' : 'Manual stock adjustment')
+        });
+        if (!ok) return;
+        closeModal();
+        showToast(`Updated ${item.sku} stock to ${item.onHand ?? 0} ${item.unit || 'pcs'}`, 'teal');
+        render();
+      } catch (err) {
+        showToast(err?.message || 'Stock movement failed', 'rose');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
   }
 
@@ -3243,9 +3614,21 @@ function bindViewEvents() {
       document.getElementById('ssDaily').onchange = e => { dailyUsage = Number(e.target.value) || 1; draw(); };
       document.getElementById('ssLead').onchange = e => { leadDays = Number(e.target.value) || 1; draw(); };
       document.getElementById('ssBuf').onchange = e => { bufferPct = Number(e.target.value) || 0; draw(); };
-      document.getElementById('ssApply').onclick = () => {
+      document.getElementById('ssApply').onclick = async () => {
+        if (!requireAdminIfConnected()) return;
         const it = getItemBySku(sku);
-        if (it) { it.minStock = reorder; EL_API.syncItem(it, true); showToast(`Set Min Stock of ${it.sku} to ${reorder}`, 'teal'); }
+        if (it) {
+          const prev = it.minStock;
+          it.minStock = reorder;
+          try {
+            await EL_API.syncItem(it, true);
+            showToast(`Set Min Stock of ${it.sku} to ${reorder}`, 'teal');
+          } catch (err) {
+            it.minStock = prev;
+            showToast(err?.message || 'Failed to update Min Stock', 'rose');
+            return;
+          }
+        }
         closeModal(); render();
       };
     };
@@ -3262,30 +3645,60 @@ function bindViewEvents() {
 
   // Serials tab events
   document.getElementById('genSerialBtn')?.addEventListener('click', () => {
-    const tracked = state.inventory.filter(i => i.serialTracked || i.stockVerified).slice(0, 20);
+    if (!requireAdminIfConnected(() => document.getElementById('genSerialBtn')?.click())) return;
+    const rawTracked = state.inventory.filter(i => i.serialTracked || i.stockVerified);
+    const tracked = (rawTracked.length ? rawTracked : state.inventory).slice(0, 50);
+    if (!tracked.length) { showToast('Add an inventory item before generating serials', 'amber'); return; }
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Generate Serial Number</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="snForm" class="p-5 space-y-3 text-xs">
         <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Serialized Item (SKU) *</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${tracked.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div>
         <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Location / Assignment</label><input name="assignedTo" value="Main Warehouse" placeholder="e.g. Main Warehouse or School A" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
-        <div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Generate</button></div>
+        <div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" id="snSubmitBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Generate</button></div>
       </form>
     `);
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('snForm').onsubmit = e => {
+    document.getElementById('snForm').onsubmit = async e => {
       e.preventDefault();
+      if (!requireAdminIfConnected()) return;
       const fd = new FormData(e.target);
       const it = getItemBySku(fd.get('sku'));
+      if (!it) return;
+      const assignedTo = fd.get('assignedTo').toString().trim() || 'Main Warehouse';
       const num = String(state.serialNumbers.length + 1).padStart(4, '0');
-      const serial = `${it.sku}-26-${num}`;
-      state.serialNumbers.unshift({ serial, sku: it.sku, itemName: it.name, status: 'In Stock', assignedTo: fd.get('assignedTo').trim(), updatedAt: nowStamp().slice(0,10) });
-      closeModal(); showToast(`Generated serial ${serial}`, 'teal'); render();
+      const serial = `${it.sku}-26-${num}-${String(Date.now()).slice(-3)}`;
+      const btn = document.getElementById('snSubmitBtn');
+      if (btn) btn.disabled = true;
+      try {
+        if (EL_API.connected) {
+          await EL_API.req('/api/serials', { method: 'POST', body: { serial, sku: it.sku, status: 'In Stock', assignedTo } });
+        }
+        state.serialNumbers.unshift({ id: serial, serial, sku: it.sku, itemName: it.name, status: 'In Stock', assignedTo, updatedAt: nowStamp().slice(0,10) });
+        closeModal(); showToast(`Generated serial ${serial}`, 'teal'); render();
+      } catch (err) {
+        showToast(err?.message || 'Serial generation failed', 'rose');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
   });
-  document.querySelectorAll('[data-serial-status]').forEach(sel => sel.addEventListener('change', () => {
+  document.querySelectorAll('[data-serial-status]').forEach(sel => sel.addEventListener('change', async () => {
     const sn = state.serialNumbers.find(s => s.serial === sel.dataset.serialStatus);
-    if (sn) { sn.status = sel.value; showToast(`${sn.serial} → ${sn.status}`, 'indigo'); }
+    if (!sn) return;
+    if (!requireAdminIfConnected()) { sel.value = sn.status; return; }
+    const prev = sn.status;
+    sn.status = sel.value;
+    try {
+      if (EL_API.connected) {
+        await EL_API.req(`/api/serials/${encodeURIComponent(sn.serial)}`, { method: 'PATCH', body: { status: sn.status } });
+      }
+      showToast(`${sn.serial} → ${sn.status}`, 'indigo');
+    } catch (err) {
+      sn.status = prev;
+      sel.value = prev;
+      showToast(err?.message || 'Failed to update serial status', 'rose');
+    }
   }));
 
   // Stocktake events
@@ -3296,6 +3709,7 @@ function bindViewEvents() {
     if (btn) { btn.disabled = count === 0; btn.textContent = `Review & Post Count (${count})`; }
   }));
   document.getElementById('postStocktakeBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected(() => document.getElementById('postStocktakeBtn')?.click())) return;
     const entries = Object.entries(state.stocktakeDraft).filter(([,v]) => v !== '' && v != null);
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Confirm Stocktake Posting</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
@@ -3307,13 +3721,19 @@ function bindViewEvents() {
     `);
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('confirmStPost').onclick = () => {
-      entries.forEach(([sku, val]) => {
+    document.getElementById('confirmStPost').onclick = async () => {
+      const btn = document.getElementById('confirmStPost');
+      if (btn) btn.disabled = true;
+      let posted = 0;
+      for (const [sku, val] of entries) {
         const it = getItemBySku(sku);
-        postStockMovement({ sku, type: 'STOCKTAKE_POST', delta: Number(val) - (it?.onHand ?? 0), ref: 'ST-LIVE', note: 'Physical stocktake verified' });
-      });
-      state.stocktakeDraft = {};
-      closeModal(); showToast(`Posted ${entries.length} verified balances`, 'teal'); render();
+        const ok = await postStockMovement({ sku, type: 'STOCKTAKE_POST', delta: Number(val) - (it?.onHand ?? 0), ref: 'ST-LIVE', note: 'Physical stocktake verified' });
+        if (ok) posted++;
+      }
+      if (posted > 0) state.stocktakeDraft = {};
+      closeModal();
+      showToast(`Posted ${posted} of ${entries.length} verified balances`, posted > 0 ? 'teal' : 'amber');
+      render();
     };
   });
 
@@ -3321,58 +3741,144 @@ function bindViewEvents() {
   document.querySelectorAll('[data-select-kit]').forEach(b => b.addEventListener('click', () => { state.kitSelectedId = b.dataset.selectKit; render(); }));
   document.querySelectorAll('[data-kit-sub]').forEach(b => b.addEventListener('click', () => { state.kitSubTab = b.dataset.kitSub; render(); }));
   document.getElementById('newKitBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected(() => document.getElementById('newKitBtn')?.click())) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Create New Kit</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="nkForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Kit Template Name *</label><input name="name" required placeholder="e.g. Prastuti Science Grade 8" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Description</label><textarea name="desc" rows="2" placeholder="Kit purpose, grade band, and scope…" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></textarea></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Create</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('nkForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); const id = 'kit-' + Date.now(); state.kits.push({ id, name: fd.get('name').trim(), version: 1, status: 'Draft', description: fd.get('desc').trim(), subjects: [], universalCrate: [] }); state.kitSelectedId = id; closeModal(); render(); };
+    document.getElementById('nkForm').onsubmit = async e => {
+      e.preventDefault();
+      if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      const id = 'kit-' + Date.now();
+      const kit = { id, name: fd.get('name').toString().trim(), version: 1, status: 'Draft', description: fd.get('desc').toString().trim(), subjects: [], universalCrate: [] };
+      try {
+        await EL_API.syncKit(kit);
+        state.kits.push(kit);
+        state.kitSelectedId = id;
+        closeModal(); showToast(`Created kit ${kit.name}`, 'teal'); render();
+      } catch (err) { showToast(err?.message || 'Failed to create kit', 'rose'); }
+    };
   });
-  document.getElementById('publishKitBtn')?.addEventListener('click', () => { const k = state.kits.find(x => x.id === state.kitSelectedId); k.version += 1; k.status = 'Published'; showToast(`Published ${k.name} v${k.version}`, 'teal'); render(); });
+  document.getElementById('publishKitBtn')?.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const k = state.kits.find(x => x.id === state.kitSelectedId);
+    if (!k) return;
+    k.version += 1; k.status = 'Published';
+    try { await EL_API.syncKit(k); showToast(`Published ${k.name} v${k.version}`, 'teal'); render(); }
+    catch (err) { k.version -= 1; showToast(err?.message || 'Failed to publish kit', 'rose'); }
+  });
   document.getElementById('addSubjectBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    if (!kit) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Subject</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="asForm" class="p-5 space-y-3 text-xs"><input name="name" required placeholder="Subject Name" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/><label class="flex items-center gap-2"><input type="checkbox" name="common"/> Has grade-specific Common Crates</label><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Add</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('asForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); kit.subjects.push({ id: 'sub-' + Date.now(), name: fd.get('name').trim(), hasCommonCrate: !!fd.get('common'), grades: [] }); closeModal(); render(); };
+    document.getElementById('asForm').onsubmit = async e => {
+      e.preventDefault();
+      if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      kit.subjects.push({ id: 'sub-' + Date.now(), name: fd.get('name').toString().trim(), hasCommonCrate: !!fd.get('common'), grades: [] });
+      try { await EL_API.syncKit(kit); closeModal(); render(); }
+      catch (err) { kit.subjects.pop(); showToast(err?.message || 'Failed to save subject', 'rose'); }
+    };
   });
-  document.querySelectorAll('[data-add-grade]').forEach(btn => btn.addEventListener('click', () => { const kit = state.kits.find(k => k.id === state.kitSelectedId); const sub = kit.subjects.find(s => s.id === btn.dataset.addGrade); sub.grades.push({ id: 'g-' + Date.now(), name: `Grade ${8 + sub.grades.length}`, activities: [], boxes: [], commonCrate: [] }); render(); }));
+  document.querySelectorAll('[data-add-grade]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const sub = kit?.subjects.find(s => s.id === btn.dataset.addGrade);
+    if (!sub) return;
+    sub.grades.push({ id: 'g-' + Date.now(), name: `Grade ${8 + sub.grades.length}`, activities: [], boxes: [], commonCrate: [] });
+    try { await EL_API.syncKit(kit); render(); }
+    catch (err) { sub.grades.pop(); showToast(err?.message || 'Failed to add grade', 'rose'); }
+  }));
   document.querySelectorAll('[data-add-activity]').forEach(btn => btn.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     const [subId, gId] = btn.dataset.addActivity.split(':');
-    const g = state.kits.find(k => k.id === state.kitSelectedId).subjects.find(s => s.id === subId).grades.find(x => x.id === gId);
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const g = kit?.subjects.find(s => s.id === subId)?.grades.find(x => x.id === gId);
+    if (!g) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Activity</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="aaForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Activity Code *</label><input name="code" required placeholder="e.g. 8.5.1" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Activity Name *</label><input name="name" required placeholder="e.g. Refraction through Glass Slab" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Add</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('aaForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); g.activities.push({ id: 'act-' + Date.now(), code: fd.get('code').trim(), name: fd.get('name').trim(), materials: [] }); closeModal(); render(); };
+    document.getElementById('aaForm').onsubmit = async e => {
+      e.preventDefault();
+      if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      g.activities.push({ id: 'act-' + Date.now(), code: fd.get('code').toString().trim(), name: fd.get('name').toString().trim(), materials: [] });
+      try { await EL_API.syncKit(kit); closeModal(); render(); }
+      catch (err) { g.activities.pop(); showToast(err?.message || 'Failed to add activity', 'rose'); }
+    };
   }));
   document.querySelectorAll('[data-add-mat]').forEach(btn => btn.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
     const [subId, gId, actId] = btn.dataset.addMat.split(':');
-    const act = state.kits.find(k => k.id === state.kitSelectedId).subjects.find(s => s.id === subId).grades.find(x => x.id === gId).activities.find(a => a.id === actId);
-    openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Material</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="amForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Inventory Material (SKU) *</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.slice(0, 60).map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity per Kit / Pouch *</label><input name="qty" type="number" min="1" value="1" required class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Add</button></div></form>`);
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const act = kit?.subjects.find(s => s.id === subId)?.grades.find(x => x.id === gId)?.activities.find(a => a.id === actId);
+    if (!act || !state.inventory.length) { showToast('No inventory items available', 'amber'); return; }
+    openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Material</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="amForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Inventory Material (SKU) *</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity per Kit / Pouch *</label><input name="qty" type="number" min="1" value="1" required class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Add</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('amForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); const item = getItemBySku(fd.get('sku')); act.materials.push({ sku: item.sku, name: item.name, qty: Number(fd.get('qty')), unit: item.unit, channel: 'In Stock' }); closeModal(); render(); };
+    document.getElementById('amForm').onsubmit = async e => {
+      e.preventDefault();
+      if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      const item = getItemBySku(fd.get('sku'));
+      if (!item) return;
+      act.materials.push({ sku: item.sku, name: item.name, qty: Number(fd.get('qty')), unit: item.unit, channel: 'In Stock' });
+      try { await EL_API.syncKit(kit); closeModal(); render(); }
+      catch (err) { act.materials.pop(); showToast(err?.message || 'Failed to add material', 'rose'); }
+    };
   }));
 
   // Project events
+  async function persistProj(p) {
+    if (!p) return true;
+    try { await EL_API.syncProject(p); return true; }
+    catch (err) { showToast(err?.message || 'Failed to save project', 'rose'); return false; }
+  }
   document.getElementById('projectSelector')?.addEventListener('change', e => { state.projSelectedId = e.target.value; render(); });
   document.querySelectorAll('[data-proj-sub]').forEach(b => b.addEventListener('click', () => { state.projSubTab = b.dataset.projSub; render(); }));
-  document.querySelectorAll('[data-set-stage]').forEach(b => b.addEventListener('click', () => { const p = state.projects.find(x => x.id === state.projSelectedId); p.stageIndex = Number(b.dataset.setStage); showToast(`Stage → ${LIFECYCLE_STAGES[p.stageIndex]}`, 'indigo'); render(); }));
-  document.querySelectorAll('[data-sch-field]').forEach(inp => inp.addEventListener('change', e => { const [sid, f] = inp.dataset.schField.split(':'); state.projects.find(x => x.id === state.projSelectedId).schools.find(s => s.id === sid)[f] = Math.max(0, Number(e.target.value) || 0); render(); }));
-  document.getElementById('addSchoolBtn')?.addEventListener('click', () => {
+  document.querySelectorAll('[data-set-stage]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    p.stageIndex = Number(b.dataset.setStage);
+    if (await persistProj(p)) showToast(`Stage → ${LIFECYCLE_STAGES[p.stageIndex]}`, 'indigo');
+    render();
+  }));
+  document.querySelectorAll('[data-sch-field]').forEach(inp => inp.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) return;
+    const [sid, f] = inp.dataset.schField.split(':');
     const p = state.projects.find(x => x.id === state.projSelectedId);
+    const sch = p?.schools?.find(s => s.id === sid);
+    if (!sch) return;
+    sch[f] = Math.max(0, Number(inp.value) || 0);
+    await persistProj(p); render();
+  }));
+  document.getElementById('addSchoolBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add School</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="as2Form" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">School / Site Name *</label><input name="name" required placeholder="e.g. Govt High School, Kumta" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">City / Location *</label><input name="location" required placeholder="e.g. Uttara Kannada, Karnataka" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Add</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('as2Form').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); p.schools.push({ id: 'sch-' + Date.now(), name: fd.get('name').trim(), location: fd.get('location').trim(), sciG8: 1, sciG9: 1, sciG10: 1, completeSciSets: 1, mathG8: 0, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } }); closeModal(); render(); };
+    document.getElementById('as2Form').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      p.schools.push({ id: 'sch-' + Date.now(), name: fd.get('name').toString().trim(), location: fd.get('location').toString().trim(), sciG8: 1, sciG9: 1, sciG10: 1, completeSciSets: 1, mathG8: 0, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } });
+      await persistProj(p); closeModal(); render();
+    };
   });
-  document.getElementById('reserveAllProjBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+  document.getElementById('reserveAllProjBtn')?.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     const d = computeProjectDemand(p);
     let reservedAny = 0;
     for (const l of d.lines) {
       if (!l.verified) continue;
       const canTake = Math.min(Math.max(0, l.required - l.projReserved), l.available);
-      if (canTake > 0) { const it = getItemBySku(l.sku); it.reserved = (it.reserved || 0) + canTake; p.reservations[l.sku] = (p.reservations[l.sku] || 0) + canTake; reservedAny += canTake; }
+      if (canTake > 0) { const it = getItemBySku(l.sku); if (it) { it.reserved = (it.reserved || 0) + canTake; p.reservations[l.sku] = (p.reservations[l.sku] || 0) + canTake; reservedAny += canTake; } }
     }
+    if (reservedAny > 0) await persistProj(p);
     showToast(reservedAny > 0 ? `Reserved ${reservedAny} unit(s) (physical stock unchanged)` : 'No additional verified stock to reserve', reservedAny > 0 ? 'teal' : 'amber');
     render();
   });
   document.getElementById('exportShortageBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     const d = computeProjectDemand(p);
     downloadCSV(`${p.code}_shortages.csv`, [['SKU','Material','Required','OnHand','Reserved','Shortage'], ...d.lines.map(l => [l.sku, l.name, l.required, l.verified ? l.onHand : 'Pending', l.projReserved, l.verified ? l.shortage : 'Count First'])]);
     showToast('Shortages exported to CSV', 'teal');
@@ -3380,92 +3886,199 @@ function bindViewEvents() {
 
   // Sourcing Matrix events
   document.getElementById('sourcingFilterSel')?.addEventListener('change', e => { state.sourcingFilter = e.target.value; render(); });
-  document.querySelectorAll('[data-src-chan]').forEach(sel => sel.addEventListener('change', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+  document.querySelectorAll('[data-src-chan]').forEach(sel => sel.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     const sku = sel.dataset.srcChan;
     p.sourcingOverrides[sku] = { ...(p.sourcingOverrides[sku] || {}), channel: sel.value };
-    showToast(`${sku} sourcing → ${sel.value}`, 'indigo');
+    if (await persistProj(p)) showToast(`${sku} sourcing → ${sel.value}`, 'indigo');
   }));
-  document.querySelectorAll('[data-src-stat]').forEach(sel => sel.addEventListener('change', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+  document.querySelectorAll('[data-src-stat]').forEach(sel => sel.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     const sku = sel.dataset.srcStat;
     p.sourcingOverrides[sku] = { ...(p.sourcingOverrides[sku] || {}), status: sel.value };
-    showToast(`${sku} prep status → ${sel.value}`, 'teal');
+    if (await persistProj(p)) showToast(`${sku} prep status → ${sel.value}`, 'teal');
   }));
 
   // 3-Tier Sticker events
   document.querySelectorAll('[data-st-tier]').forEach(b => b.addEventListener('click', () => { state.stickerTierFilter = b.dataset.stTier; render(); }));
-  document.querySelectorAll('[data-mark-printed]').forEach(b => b.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+  document.querySelectorAll('[data-mark-printed]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     const id = b.dataset.markPrinted;
     p.printedStickers[id] = !p.printedStickers[id];
-    render();
+    await persistProj(p); render();
   }));
 
   // Budget & Expense events
   document.getElementById('addExpenseBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Project Expense</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="exForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Expense Description *</label><input name="desc" required placeholder="e.g. Laser cutting MDF sheets" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Category</label><select name="category" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>Material</option><option>Fabrication</option><option>Printing</option><option>Transport</option><option>Labor</option></select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Amount (₹) *</label><input name="amount" type="number" min="1" required placeholder="0" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Save Expense</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('exForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); p.expenses.unshift({ id: 'EXP-' + Date.now(), date: nowStamp().slice(0,10), category: fd.get('category'), desc: fd.get('desc').trim(), amount: Number(fd.get('amount')) }); closeModal(); showToast('Expense recorded', 'teal'); render(); };
+    document.getElementById('exForm').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      p.expenses.unshift({ id: 'EXP-' + Date.now(), date: nowStamp().slice(0,10), category: fd.get('category'), desc: fd.get('desc').toString().trim(), amount: Number(fd.get('amount')) });
+      await persistProj(p); closeModal(); showToast('Expense recorded', 'teal'); render();
+    };
   });
 
   // Survey, Tasks, Packing, Loans
   document.getElementById('addSurveyBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Site Survey v${p.surveys.length + 1}</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="svForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">School / Site Name *</label><input name="school" required value="${esc(p.schools[0]?.name || '')}" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Lab Rooms Count</label><input name="rooms" type="number" min="1" value="1" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Room Dimensions *</label><input name="dimensions" required placeholder="e.g. 30ft × 20ft" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Electrical Points &amp; Power</label><input name="electrical" placeholder="Sockets, MCB, inverter availability" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Tables &amp; Furniture</label><input name="furniture" placeholder="Workbenches, storage racks, stools" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Existing Lab Equipment</label><input name="existing" placeholder="Already available instruments" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Survey Notes</label><textarea name="notes" rows="2" placeholder="Additional site observations…" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></textarea></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Save Version</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('svForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); p.surveys.push({ version: p.surveys.length + 1, date: nowStamp().slice(0,10), school: fd.get('school'), rooms: Number(fd.get('rooms')), dimensions: fd.get('dimensions'), electrical: fd.get('electrical'), furniture: fd.get('furniture'), existingEquipment: fd.get('existing'), notes: fd.get('notes') }); closeModal(); render(); };
+    document.getElementById('svForm').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      p.surveys.push({ version: p.surveys.length + 1, date: nowStamp().slice(0,10), school: fd.get('school'), rooms: Number(fd.get('rooms')), dimensions: fd.get('dimensions'), electrical: fd.get('electrical'), furniture: fd.get('furniture'), existingEquipment: fd.get('existing'), notes: fd.get('notes') });
+      await persistProj(p); closeModal(); render();
+    };
   });
   document.getElementById('addTaskBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
     openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Task</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="tkForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Task Title *</label><input name="title" required placeholder="e.g. Pack Grade 8 Activity Pouches" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="grid grid-cols-3 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Assignee *</label><input name="assignee" required placeholder="Team member" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Due Date</label><input name="due" type="date" value="2026-12-15" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Priority</label><select name="priority" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>High</option><option selected>Medium</option><option>Low</option></select></div></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Create</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('tkForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); p.tasks.push({ id: 't-' + Date.now(), title: fd.get('title').trim(), assignee: fd.get('assignee').trim(), due: fd.get('due'), priority: fd.get('priority'), done: false, checklist: [{ text: 'Complete & verify', ok: false }] }); closeModal(); render(); };
+    document.getElementById('tkForm').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      p.tasks.push({ id: 't-' + Date.now(), title: fd.get('title').toString().trim(), assignee: fd.get('assignee').toString().trim(), due: fd.get('due'), priority: fd.get('priority'), done: false, checklist: [{ text: 'Complete & verify', ok: false }] });
+      await persistProj(p); closeModal(); render();
+    };
   });
-  document.querySelectorAll('[data-toggle-task]').forEach(cb => cb.addEventListener('change', () => { state.projects.find(x => x.id === state.projSelectedId).tasks.find(x => x.id === cb.dataset.toggleTask).done = cb.checked; render(); }));
-  document.querySelectorAll('[data-toggle-subtask]').forEach(cb => cb.addEventListener('change', () => { const [tid, idx] = cb.dataset.toggleSubtask.split(':'); state.projects.find(x => x.id === state.projSelectedId).tasks.find(x => x.id === tid).checklist[Number(idx)].ok = cb.checked; render(); }));
-  document.querySelectorAll('[data-qc-check]').forEach(cb => cb.addEventListener('change', () => { const [sid, k] = cb.dataset.qcCheck.split(':'); state.projects.find(x => x.id === state.projSelectedId).schools.find(s => s.id === sid).qcChecks[k] = cb.checked; render(); }));
-  document.querySelectorAll('[data-toggle-delivery]').forEach(b => b.addEventListener('click', () => { const s = state.projects.find(x => x.id === state.projSelectedId).schools.find(x => x.id === b.dataset.toggleDelivery); s.delivered = !s.delivered; render(); }));
-  document.querySelectorAll('[data-toggle-setup]').forEach(b => b.addEventListener('click', () => { const s = state.projects.find(x => x.id === state.projSelectedId).schools.find(x => x.id === b.dataset.toggleSetup); s.setupDone = !s.setupDone; render(); }));
-  document.getElementById('closeProjectBtn')?.addEventListener('click', () => { const p = state.projects.find(x => x.id === state.projSelectedId); p.stageIndex = LIFECYCLE_STAGES.length - 1; showToast(`${p.code} marked Completed!`, 'teal'); render(); });
+  document.querySelectorAll('[data-toggle-task]').forEach(cb => cb.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) { cb.checked = !cb.checked; return; }
+    const p = state.projects.find(x => x.id === state.projSelectedId); const t = p?.tasks?.find(x => x.id === cb.dataset.toggleTask); if (!t) return;
+    t.done = cb.checked; await persistProj(p); render();
+  }));
+  document.querySelectorAll('[data-toggle-subtask]').forEach(cb => cb.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) { cb.checked = !cb.checked; return; }
+    const [tid, idx] = cb.dataset.toggleSubtask.split(':');
+    const p = state.projects.find(x => x.id === state.projSelectedId); const chk = p?.tasks?.find(x => x.id === tid)?.checklist?.[Number(idx)]; if (!chk) return;
+    chk.ok = cb.checked; await persistProj(p); render();
+  }));
+  document.querySelectorAll('[data-qc-check]').forEach(cb => cb.addEventListener('change', async () => {
+    if (!requireAdminIfConnected()) { cb.checked = !cb.checked; return; }
+    const [sid, k] = cb.dataset.qcCheck.split(':');
+    const p = state.projects.find(x => x.id === state.projSelectedId); const s = p?.schools?.find(x => x.id === sid); if (!s) return;
+    s.qcChecks[k] = cb.checked; await persistProj(p); render();
+  }));
+  document.querySelectorAll('[data-toggle-delivery]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); const s = p?.schools?.find(x => x.id === b.dataset.toggleDelivery); if (!s) return;
+    s.delivered = !s.delivered; await persistProj(p); render();
+  }));
+  document.querySelectorAll('[data-toggle-setup]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); const s = p?.schools?.find(x => x.id === b.dataset.toggleSetup); if (!s) return;
+    s.setupDone = !s.setupDone; await persistProj(p); render();
+  }));
+  document.getElementById('closeProjectBtn')?.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    p.stageIndex = LIFECYCLE_STAGES.length - 1;
+    if (await persistProj(p)) showToast(`${p.code} marked Completed!`, 'teal');
+    render();
+  });
   document.getElementById('addLoanBtn')?.addEventListener('click', () => {
-    const p = state.projects.find(x => x.id === state.projSelectedId);
-    openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Issue Equipment</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="lnForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Reusable Equipment (SKU) *</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${state.inventory.filter(i => i.stockVerified).map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity Issued *</label><input name="qty" type="number" min="1" value="2" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Workshop / Instructor Name *</label><input name="borrower" required placeholder="e.g. Robotics Workshop — Batch B" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Issue</button></div></form>`);
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    const verifiedPool = state.inventory.filter(i => i.stockVerified);
+    const loanItems = (verifiedPool.length ? verifiedPool : state.inventory).slice(0, 100);
+    openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Issue Equipment</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="lnForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Reusable Equipment (SKU) *</label><select name="sku" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${loanItems.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} — ${esc(i.name)}</option>`).join('')}</select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity Issued *</label><input name="qty" type="number" min="1" value="2" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Workshop / Instructor Name *</label><input name="borrower" required placeholder="e.g. Robotics Workshop — Batch B" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="flex justify-end gap-2"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Issue</button></div></form>`);
     document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('lnForm').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target); const it = getItemBySku(fd.get('sku')); p.loans.unshift({ id: 'LN-' + Date.now().toString().slice(-3), itemSku: it.sku, itemName: it.name, qty: Number(fd.get('qty')), borrower: fd.get('borrower').trim(), issuedAt: nowStamp().slice(0,10), status: 'Issued' }); closeModal(); render(); };
+    document.getElementById('lnForm').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target); const it = getItemBySku(fd.get('sku')); if (!it) return;
+      p.loans.unshift({ id: 'LN-' + Date.now().toString().slice(-3), itemSku: it.sku, itemName: it.name, qty: Number(fd.get('qty')), borrower: fd.get('borrower').toString().trim(), issuedAt: nowStamp().slice(0,10), status: 'Issued' });
+      await persistProj(p); closeModal(); render();
+    };
   });
-  document.querySelectorAll('[data-return-loan]').forEach(b => b.addEventListener('click', () => { state.projects.find(x => x.id === state.projSelectedId).loans.find(x => x.id === b.dataset.returnLoan).status = 'Returned'; render(); }));
+  document.querySelectorAll('[data-return-loan]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); const ln = p?.loans?.find(x => x.id === b.dataset.returnLoan); if (!ln) return;
+    ln.status = 'Returned'; await persistProj(p); render();
+  }));
 
   // Storefront Admin & Customer
   document.querySelectorAll('[data-sa-sub]').forEach(b => b.addEventListener('click', () => { state.storeAdminSubTab = b.dataset.saSub; render(); }));
   document.getElementById('openCustomerStoreShortcut')?.addEventListener('click', () => { state.mode = 'store'; render(); });
-  document.querySelectorAll('[data-order-step]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-order-step]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
     const [oid, st] = b.dataset.orderStep.split(':');
     const ord = state.storeOrders.find(o => o.id === oid);
-    ord.status = st;
-    if (st === 'Dispatched' && !ord.stockDeducted) {
-      ord.items.forEach(it => { const inv = getItemBySku(it.sku); if (inv) { inv.reserved = Math.max(0, (inv.reserved || 0) - it.qty); postStockMovement({ sku: it.sku, type: 'STORE_DISPATCH', delta: -it.qty, ref: ord.id, note: `Dispatched to ${ord.customer}` }); } });
-      ord.stockDeducted = true;
-      showToast(`Dispatched ${ord.id} & updated Stock Ledger`, 'teal');
-    }
-    render();
+    if (!ord) return;
+    try {
+      if (EL_API.connected) {
+        await EL_API.req(`/api/store/orders/${encodeURIComponent(oid)}/status`, { method: 'POST', body: { status: st } });
+      }
+      ord.status = st;
+      if (st === 'Dispatched' && !ord.stockDeducted) {
+        for (const it of (ord.items || [])) {
+          const inv = getItemBySku(it.sku);
+          if (inv) {
+            inv.reserved = Math.max(0, (inv.reserved || 0) - it.qty);
+            await postStockMovement({ sku: it.sku, type: 'STORE_DISPATCH', delta: -it.qty, ref: ord.id, note: `Dispatched to ${ord.customer}` });
+          }
+        }
+        ord.stockDeducted = true;
+        showToast(`Dispatched ${ord.id} & updated Stock Ledger`, 'teal');
+      } else {
+        showToast(`Order ${ord.id} → ${st}`, 'indigo');
+      }
+      render();
+    } catch (err) { showToast(err?.message || 'Order status update failed', 'rose'); }
   }));
-  document.querySelectorAll('[data-toggle-pub]').forEach(b => b.addEventListener('click', () => { const it = getItemBySku(b.dataset.togglePub); it.storefrontPublished = !it.storefrontPublished; if (it.storefrontPublished && !it.storePrice) it.storePrice = 250; render(); }));
-  document.querySelectorAll('[data-convert-quote]').forEach(b => b.addEventListener('click', () => {
-    const qt = state.institutionalQuotes.find(q => q.id === b.dataset.convertQuote);
+  document.querySelectorAll('[data-toggle-pub]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const it = getItemBySku(b.dataset.togglePub); if (!it) return;
+    const prevPub = it.storefrontPublished; const prevPrice = it.storePrice;
+    it.storefrontPublished = !it.storefrontPublished;
+    if (it.storefrontPublished && !it.storePrice) it.storePrice = 250;
+    try {
+      await EL_API.syncItem(it, true);
+      showToast(`${it.sku} ${it.storefrontPublished ? 'published to Storefront' : 'hidden from Storefront'}`, 'teal');
+      render();
+    } catch (err) {
+      it.storefrontPublished = prevPub; it.storePrice = prevPrice;
+      showToast(err?.message || 'Failed to update Storefront visibility', 'rose');
+    }
+  }));
+  document.querySelectorAll('[data-convert-quote]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const qt = state.institutionalQuotes.find(q => q.id === b.dataset.convertQuote); if (!qt) return;
     const pid = 'proj-' + Date.now();
-    state.projects.unshift({ id: pid, code: 'PRJ-2026-00' + (state.projects.length + 1), name: `${qt.org} Lab Deployment`, client: qt.org, origin: 'Customer', priority: 'High', stageIndex: 1, targetDate: '2027-01-20', lead: 'Samartha H M', budgetINR: 120000, revenueINR: 165000, expenses: [], sourcingOverrides: {}, printedStickers: {}, schools: [{ id: 'sch-' + Date.now(), name: `${qt.org} — Site 1`, location: 'Karnataka', sciG8: qt.schoolsCount, sciG9: qt.schoolsCount, sciG10: qt.schoolsCount, completeSciSets: qt.schoolsCount, mathG8: qt.schoolsCount, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } }], reservations: {}, surveys: [], tasks: [], loans: [] });
-    qt.convertedProjectId = pid; state.projSelectedId = pid; state.tab = 'projects'; showToast(`Converted ${qt.id} to Project!`, 'teal'); render();
+    const newProj = { id: pid, code: 'PRJ-2026-00' + (state.projects.length + 1), name: `${qt.org} Lab Deployment`, client: qt.org, origin: 'Customer', priority: 'High', stageIndex: 1, targetDate: '2027-01-20', lead: 'Samartha H M', budgetINR: 120000, revenueINR: 165000, expenses: [], sourcingOverrides: {}, printedStickers: {}, schools: [{ id: 'sch-' + Date.now(), name: `${qt.org} — Site 1`, location: 'Karnataka', sciG8: qt.schoolsCount, sciG9: qt.schoolsCount, sciG10: qt.schoolsCount, completeSciSets: qt.schoolsCount, mathG8: qt.schoolsCount, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } }], reservations: {}, surveys: [], tasks: [], loans: [] };
+    try {
+      await EL_API.syncProject(newProj);
+      state.projects.unshift(newProj);
+      qt.convertedProjectId = pid; state.projSelectedId = pid; state.tab = 'projects';
+      showToast(`Converted ${qt.id} to Project!`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Quote conversion failed', 'rose'); }
   }));
   document.querySelectorAll('[data-sf-view]').forEach(b => b.addEventListener('click', () => { state.storeFrontView = b.dataset.sfView; render(); }));
   document.querySelectorAll('[data-sf-cat]').forEach(b => b.addEventListener('click', () => { state.storeCat = b.dataset.sfCat; render(); }));
-  document.getElementById('sfSearchInput')?.addEventListener('input', e => { state.storeSearch = e.target.value; render(); document.getElementById('sfSearchInput')?.focus(); });
+  document.getElementById('sfSearchInput')?.addEventListener('input', e => {
+    const pos = e.target.selectionStart ?? e.target.value.length;
+    state.storeSearch = e.target.value;
+    render();
+    const el = document.getElementById('sfSearchInput');
+    if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+  });
   document.querySelectorAll('[data-add-cart]').forEach(b => b.addEventListener('click', () => { const sku = b.dataset.addCart; const ex = state.cart.find(c => c.sku === sku); if (ex) ex.qty += 1; else state.cart.push({ sku, qty: 1 }); showToast('Added to cart', 'indigo'); render(); }));
-  document.getElementById('trackOrderBtn')?.addEventListener('click', () => {
+  document.getElementById('trackOrderBtn')?.addEventListener('click', async () => {
     const oid = document.getElementById('trackOrderId').value.trim().toUpperCase();
-    const ord = state.storeOrders.find(o => o.id.toUpperCase() === oid);
-    document.getElementById('trackResult').innerHTML = !ord ? `<div class="p-3 rounded-lg bg-rose-50 text-rose-700 text-xs">Order not found.</div>` : `<div class="p-3.5 rounded-lg bg-teal-50 border border-teal-200 text-xs space-y-1"><div class="font-semibold text-teal-900">${esc(ord.id)} — ${esc(ord.status)}</div><div class="text-teal-800">${esc(ord.customer)} · ${formatINR(ord.total)} · ${esc(ord.paymentStatus)}</div></div>`;
+    const out = document.getElementById('trackResult');
+    if (!oid) { out.innerHTML = `<div class="p-3 rounded-lg bg-amber-50 text-amber-800 text-xs">Enter an Order ID (e.g. ORD-2026-841).</div>`; return; }
+    let ord = state.storeOrders.find(o => o.id.toUpperCase() === oid);
+    if (!ord && EL_API.connected) {
+      ord = await EL_API.req(`/api/store/orders/track?code=${encodeURIComponent(oid)}`).catch(() => null);
+    }
+    out.innerHTML = !ord ? `<div class="p-3 rounded-lg bg-rose-50 text-rose-700 text-xs">Order not found. Check your Order ID and try again.</div>` : `<div class="p-3.5 rounded-lg bg-teal-50 border border-teal-200 text-xs space-y-1"><div class="font-semibold text-teal-900">${esc(ord.id)} — ${esc(ord.status)}</div><div class="text-teal-800">${esc(ord.customer)} · ${formatINR(ord.total)} · ${esc(ord.paymentStatus)}${ord.utr ? ` · UTR: ${esc(ord.utr)}` : ''}</div></div>`;
   });
   document.getElementById('instQuoteForm')?.addEventListener('submit', e => {
     e.preventDefault(); const fd = new FormData(e.target);
@@ -3475,12 +4088,24 @@ function bindViewEvents() {
 }
 
 function openNewProjectModal() {
-  openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Create New Project</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="npForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Name *</label><input name="name" required placeholder="e.g. Udupi District 5-School STEM Setup" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Client / NGO / Internal *</label><input name="client" required placeholder="Organization or Internal Team" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Origin</label><select name="origin" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>Customer</option><option>Internal Stock Prep</option><option>Workshop</option><option>R&amp;D / Prototype</option></select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Target Delivery Date</label><input name="targetDate" type="date" value="2027-01-15" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Estimated Budget (₹)</label><input name="budget" type="number" min="0" value="100000" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Expected Revenue (₹)</label><input name="revenue" type="number" min="0" value="140000" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div></div><div class="flex justify-end gap-2 pt-1"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium">Create Project</button></div></form>`);
+  if (!requireAdminIfConnected(() => openNewProjectModal())) return;
+  openModal(`<div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Create New Project</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div><form id="npForm" class="p-5 space-y-3 text-xs"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Name *</label><input name="name" required placeholder="e.g. Udupi District 5-School STEM Setup" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Client / NGO / Internal *</label><input name="client" required placeholder="Organization or Internal Team" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Origin</label><select name="origin" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>Customer</option><option>Internal Stock Prep</option><option>Workshop</option><option>R&amp;D / Prototype</option></select></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Target Delivery Date</label><input name="targetDate" type="date" value="2027-01-15" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Estimated Budget (₹)</label><input name="budget" type="number" min="0" value="100000" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div><div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Expected Revenue (₹)</label><input name="revenue" type="number" min="0" value="140000" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div></div><div class="flex justify-end gap-2 pt-1"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" id="npSubmitBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium">Create Project</button></div></form>`);
   document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
-  document.getElementById('npForm').onsubmit = e => {
-    e.preventDefault(); const fd = new FormData(e.target); const id = 'proj-' + Date.now();
-    state.projects.unshift({ id, code: 'PRJ-2026-00' + (state.projects.length + 1), name: fd.get('name').trim(), client: fd.get('client').trim(), origin: fd.get('origin'), priority: 'High', stageIndex: 0, targetDate: fd.get('targetDate'), lead: 'Admin', budgetINR: Number(fd.get('budget')) || 0, revenueINR: Number(fd.get('revenue')) || 0, expenses: [], sourcingOverrides: {}, printedStickers: {}, schools: [{ id: 'sch-' + Date.now(), name: 'Primary Site / School 1', location: 'Karnataka', sciG8: 1, sciG9: 1, sciG10: 1, completeSciSets: 1, mathG8: 0, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } }], reservations: {}, surveys: [], tasks: [], loans: [] });
-    state.projSelectedId = id; state.tab = 'projects'; closeModal(); showToast('Project created', 'teal'); render();
+  document.getElementById('npForm').onsubmit = async e => {
+    e.preventDefault(); if (!requireAdminIfConnected()) return;
+    const btn = document.getElementById('npSubmitBtn'); if (btn) btn.disabled = true;
+    const fd = new FormData(e.target); const id = 'proj-' + Date.now();
+    const newProj = { id, code: 'PRJ-2026-00' + (state.projects.length + 1), name: fd.get('name').toString().trim(), client: fd.get('client').toString().trim(), origin: fd.get('origin'), priority: 'High', stageIndex: 0, targetDate: fd.get('targetDate'), lead: state.currentUser?.name || 'Admin', budgetINR: Number(fd.get('budget')) || 0, revenueINR: Number(fd.get('revenue')) || 0, expenses: [], sourcingOverrides: {}, printedStickers: {}, schools: [{ id: 'sch-' + Date.now(), name: 'Primary Site / School 1', location: 'Karnataka', sciG8: 1, sciG9: 1, sciG10: 1, completeSciSets: 1, mathG8: 0, mathG9: 0, mathG10: 0, delivered: false, setupDone: false, packedBoxes: false, qcChecks: { material: false, quantity: false, placement: false, packaging: false, stickers: false, instructions: false } }], reservations: {}, surveys: [], tasks: [], loans: [] };
+    try {
+      await EL_API.syncProject(newProj);
+      state.projects.unshift(newProj);
+      state.projSelectedId = id; state.tab = 'projects';
+      closeModal(); showToast('Project created', 'teal'); render();
+    } catch (err) {
+      showToast(err?.message || 'Failed to create project', 'rose');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   };
 }
 
@@ -3501,6 +4126,8 @@ document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.ke
 const EL_API = {
   connected: false,
   user: null,
+  pendingAction: null,
+  _toastedConnect: false,
   async req(path, opts = {}) {
     const res = await fetch(path, {
       credentials: 'include',
@@ -3537,40 +4164,61 @@ const EL_API = {
       const me = await this.req('/api/auth/me').catch(() => ({ user: null }));
       this.user = me.user || null;
       const boot = await this.req('/api/bootstrap');
-      if (Array.isArray(boot.inventory) && boot.inventory.length) state.inventory = boot.inventory;
+      if (Array.isArray(boot.inventory)) state.inventory = boot.inventory;
       if (Array.isArray(boot.stockLedger)) state.stockLedger = boot.stockLedger;
-      if (Array.isArray(boot.serials)) state.serials = boot.serials;
+      if (Array.isArray(boot.serials)) state.serialNumbers = boot.serials;
+      if (Array.isArray(boot.purchaseRequests)) state.purchaseRequests = boot.purchaseRequests;
+      if (Array.isArray(boot.prepOrders)) state.prepOrders = boot.prepOrders;
       if (Array.isArray(boot.kits) && boot.kits.length) state.kits = boot.kits;
       if (Array.isArray(boot.projects)) state.projects = boot.projects;
       if (Array.isArray(boot.storeOrders)) state.storeOrders = boot.storeOrders;
+      if (state.kits.length && !state.kits.some(k => k.id === state.kitSelectedId)) state.kitSelectedId = state.kits[0].id;
+      if (state.projects.length && !state.projects.some(p => p.id === state.projSelectedId)) state.projSelectedId = state.projects[0].id;
+      else if (!state.projects.length) state.projSelectedId = '';
+      const resMap = {};
+      for (const prj of state.projects) {
+        if (prj && prj.reservations) {
+          for (const [k, qty] of Object.entries(prj.reservations)) {
+            resMap[k] = (resMap[k] || 0) + (Number(qty) || 0);
+          }
+        }
+      }
+      for (const it of state.inventory) it.reserved = resMap[it.sku] || 0;
+      if (!this._initialBootDone) {
+        this._initialBootDone = true;
+        if (!this.user) state.mode = 'store';
+      }
       this.updateBadge();
       render();
-      showToast('Connected to local PostgreSQL database', 'emerald');
+      if (!this._toastedConnect) {
+        this._toastedConnect = true;
+        showToast('Connected to local PostgreSQL database', 'emerald');
+      }
     } catch (_err) {
       this.connected = false;
       this.updateBadge();
     }
   },
   syncMovement(payload) {
-    if (!this.connected) return;
-    this.req('/api/inventory/movements', { method: 'POST', body: payload })
-      .catch(err => showToast('DB sync note: ' + err.message, 'amber'));
+    if (!this.connected) return null;
+    return this.req('/api/inventory/movements', { method: 'POST', body: payload });
   },
   syncItem(item, isEdit) {
-    if (!this.connected) return;
+    if (!this.connected || !item) return null;
     const url = isEdit ? `/api/inventory/${encodeURIComponent(item.sku)}` : '/api/inventory';
-    this.req(url, { method: isEdit ? 'PUT' : 'POST', body: item })
-      .catch(err => showToast('DB sync note: ' + err.message, 'amber'));
+    return this.req(url, { method: isEdit ? 'PUT' : 'POST', body: item });
+  },
+  syncKit(kit) {
+    if (!this.connected || !kit) return null;
+    return this.req(`/api/kits/${encodeURIComponent(kit.id)}`, { method: 'PUT', body: kit });
   },
   syncProject(project) {
-    if (!this.connected || !project) return;
-    this.req(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'PUT', body: project })
-      .catch(err => showToast('DB sync note: ' + err.message, 'amber'));
+    if (!this.connected || !project) return null;
+    return this.req(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'PUT', body: project });
   },
   syncOrder(order) {
-    if (!this.connected || !order) return;
-    this.req('/api/store/orders', { method: 'POST', body: order })
-      .catch(err => showToast('DB sync note: ' + err.message, 'amber'));
+    if (!this.connected || !order) return null;
+    return this.req('/api/store/orders', { method: 'POST', body: order });
   },
   async uploadImageDataUrl(dataUrl, filename) {
     if (!this.connected) return dataUrl;
@@ -3590,12 +4238,14 @@ const EL_API = {
         <div id="loginErr" class="hidden text-rose-600 font-medium"></div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" data-close-modal class="px-3 py-1.5 rounded-lg border border-slate-200">Cancel</button>
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700">Sign In</button>
+          <button type="submit" id="adminLoginBtn" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700">Sign In</button>
         </div>
       </form>
     `, 'max-w-sm');
     document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = document.getElementById('adminLoginBtn');
+      if (btn) btn.disabled = true;
       const fd = new FormData(e.target);
       try {
         const res = await EL_API.req('/api/auth/login', { method: 'POST', body: { email: fd.get('email'), password: fd.get('password') } });
@@ -3604,25 +4254,17 @@ const EL_API = {
         closeModal();
         await EL_API.init();
         showToast('Signed in as ' + res.user.name, 'emerald');
+        const nextAct = EL_API.pendingAction;
+        EL_API.pendingAction = null;
+        if (typeof nextAct === 'function') setTimeout(() => nextAct(), 40);
       } catch (err) {
         const el = document.getElementById('loginErr');
         if (el) { el.textContent = err.message; el.classList.remove('hidden'); }
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
   }
-};
-
-// Wrap postStockMovement to mirror atomic movements to PostgreSQL when live
-const _origPostStockMovement = postStockMovement;
-postStockMovement = function(args) {
-  const ok = _origPostStockMovement(args);
-  if (ok && EL_API.connected) {
-    EL_API.syncMovement({
-      sku: args.sku, movementType: args.type, delta: args.delta,
-      referenceCode: args.ref || 'MANUAL', note: args.note || ''
-    });
-  }
-  return ok;
 };
 
 document.getElementById('hdrProfileBtn')?.addEventListener('click', () => {
@@ -3636,6 +4278,10 @@ document.getElementById('hdrAuthBtn')?.addEventListener('click', async () => {
   if (EL_API.user) {
     await EL_API.req('/api/auth/logout', { method: 'POST' }).catch(() => {});
     EL_API.user = null;
+    EL_API.pendingAction = null;
+    state.mode = 'store';
+    state.tab = 'overview';
+    await EL_API.init();
     EL_API.updateBadge();
     showToast('Signed out of Admin session', 'slate');
   } else {
